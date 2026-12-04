@@ -658,3 +658,52 @@ tbody tr:hover { background: #25252a; }
 .due-date-value.is-overdue {
   color: #ffaaaa;
 }
+
+/* due-date-layout:start */
+.due-date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.due-date-actions .pill-option {
+  padding: 6px 10px;
+}
+.due-date-custom-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.due-date-custom-actions .due-date-clear {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 28px;
+}
+.due-date-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.due-date-input-row > input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  padding: 8px 6px;
+  font-size: 12px;
+}
+.due-date-overdue-slot {
+  display: inline-flex;
+  flex: 0 0 52px;
+  align-items: center;
+  min-height: 20px;
+}
+.due-date-overdue {
+  color: #ff8585;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* due-date-layout:end */

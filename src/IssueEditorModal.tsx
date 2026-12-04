@@ -240,6 +240,7 @@ export default function IssueEditorModal(props: Props) {
             </label>
             <DueDatePicker
               value={draft.dueDate}
+              status={draft.status}
               disabled={busy}
               onChange={value => props.onChange({ dueDate: value })}
             />

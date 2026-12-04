@@ -1,19 +1,19 @@
-import { useId, useState } from 'react';
+import { useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import type { Status } from './types';
 
 interface Props {
   value: string;
+  status: Status;
   disabled?: boolean;
   onChange(value: string): void;
 }
 
-type PickerMode = 'past' | 'date' | null;
-
-// UTC 変換を使わず、ブラウザーのローカル日付で計算します。
 function localDate(offset = 0) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + offset);
+
   return [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, '0'),
@@ -22,112 +22,106 @@ function localDate(offset = 0) {
 }
 
 export default function DueDatePicker({
-  value, disabled = false, onChange,
+  value, status, disabled = false, onChange,
 }: Props) {
   const labelId = useId();
   const inputId = useId();
-  const [pickerMode, setPickerMode] = useState<PickerMode>(null);
+  const overdueId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const today = localDate();
   const tomorrow = localDate(1);
-  const yesterday = localDate(-1);
 
   const active = !value ? null
-    : value < today ? 'past'
     : value === today ? 'today'
     : value === tomorrow ? 'tomorrow'
     : 'date';
 
-  const showPicker = pickerMode !== null || active === 'past' || active === 'date';
-  const effectiveMode = pickerMode ?? (active === 'past' ? 'past' : 'date');
+  const overdue = status !== '完了' && Boolean(value) && value < today;
 
-  function quickSelect(date: string) {
-    setPickerMode(null);
-    onChange(date);
+  function openDatePicker() {
+    const input = inputRef.current;
+    if (!input) return;
+
+    input.focus();
+    try {
+      input.showPicker?.();
+    } catch {
+      // ピッカーを開けない環境では、フォーカスした入力欄から指定します。
+    }
   }
 
   return (
     <div className="due-date-field">
-      <div className="due-date-heading">
-        <span id={labelId} className="pill-field-label">期限</span>
-        <button
-          type="button"
-          className="due-date-clear"
-          aria-label="期限をクリア"
-          title="期限をクリア"
-          disabled={disabled || (!value && pickerMode === null)}
-          onClick={() => {
-            setPickerMode(null);
-            onChange('');
-          }}
-        >
-          <X size={16} />
-        </button>
-      </div>
+      <label id={labelId} htmlFor={inputId} className="pill-field-label">
+        期限
+      </label>
 
-      <div className="pill-group" role="group" aria-labelledby={labelId}>
+      <div className="due-date-actions" role="group" aria-labelledby={labelId}>
         <button
           type="button"
           className={`pill-option pill-blue${active === 'today' ? ' is-selected' : ''}`}
           aria-pressed={active === 'today'}
           disabled={disabled}
-          onClick={() => quickSelect(today)}
+          onClick={() => onChange(today)}
         >
           Today
         </button>
+
         <button
           type="button"
           className={`pill-option pill-amber${active === 'tomorrow' ? ' is-selected' : ''}`}
           aria-pressed={active === 'tomorrow'}
           disabled={disabled}
-          onClick={() => quickSelect(tomorrow)}
+          onClick={() => onChange(tomorrow)}
         >
           Tomorrow
         </button>
-        <button
-          type="button"
-          className={`pill-option pill-red${active === 'past' ? ' is-selected' : ''}`}
-          aria-pressed={active === 'past'}
-          aria-controls={inputId}
-          disabled={disabled}
-          onClick={() => setPickerMode('past')}
-        >
-          OverDue
-        </button>
-        <button
-          type="button"
-          className={`pill-option pill-green${active === 'date' ? ' is-selected' : ''}`}
-          aria-pressed={active === 'date'}
-          aria-controls={inputId}
-          disabled={disabled}
-          onClick={() => setPickerMode('date')}
-        >
-          日付指定
-        </button>
+
+        <span className="due-date-custom-actions">
+          <button
+            type="button"
+            className={`pill-option pill-green${active === 'date' ? ' is-selected' : ''}`}
+            aria-pressed={active === 'date'}
+            aria-controls={inputId}
+            disabled={disabled}
+            onClick={openDatePicker}
+          >
+            日付指定
+          </button>
+
+          <button
+            type="button"
+            className="due-date-clear"
+            aria-label="期限をクリア"
+            title="期限をクリア"
+            disabled={disabled || !value}
+            onClick={() => onChange('')}
+          >
+            <X size={16} />
+          </button>
+        </span>
       </div>
 
-      {showPicker && (
-        <label className="field due-date-input-label">
-          {effectiveMode === 'past' ? '過去の日付を指定' : '日付を指定'}
-          <input
-            id={inputId}
-            type="date"
-            value={effectiveMode === 'past' && value >= today ? '' : value}
-            max={effectiveMode === 'past' ? yesterday : undefined}
-            disabled={disabled}
-            onChange={event => {
-              const next = event.target.value;
-              if (effectiveMode === 'past' && next && next >= today) return;
-              onChange(next);
-              setPickerMode(null);
-            }}
-          />
-        </label>
-      )}
+      <div className="due-date-input-row">
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="date"
+          value={value}
+          disabled={disabled}
+          aria-describedby={overdue ? overdueId : undefined}
+          onChange={event => onChange(event.target.value)}
+        />
 
-      <p className={`due-date-value${active === 'past' ? ' is-overdue' : ''}`}>
-        {value ? `設定日：${value.replaceAll('-', '/')}` : '期限なし'}
-      </p>
+        <span className="due-date-overdue-slot" aria-live="polite">
+          {overdue && (
+            <span id={overdueId} className="due-date-overdue">
+              OverDue
+            </span>
+          )}
+        </span>
+      </div>
     </div>
   );
 }
