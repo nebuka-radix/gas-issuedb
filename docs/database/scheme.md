@@ -20,6 +20,7 @@ DDL は PostgreSQL 形式の論理定義とする。
 スプレッドシートで直接実行する SQL ではない。
 
 - 1テーブル = 1シート
+- テーブル名・既定シート名は小文字の snake_case とする
 - 1行目 = 列名
 - 2行目以降 = データ
 - 列名は snake_case（スネークケース）とする
@@ -36,10 +37,10 @@ DDL は PostgreSQL 形式の論理定義とする。
 
 | 論理テーブル | 既定シート名 | 設定キー                                 |
 |--------------|--------------|------------------------------------------|
-| ISSUE        | ISSUE        | SPREADSHEET_ISSUE_SHEET                  |
-| COMMENT      | COMMENT      | SPREADSHEET_COMMENT_SHEET                |
-| PERSON       | PERSON       | SPREADSHEET_PERSON_SHEET                 |
-| ATTACHMENT   | ATTACHMENT   | SPREADSHEET_ATTACHMENT_SHEET（追加予定） |
+| issue        | issue        | SPREADSHEET_ISSUE_SHEET                  |
+| comment      | comment      | SPREADSHEET_COMMENT_SHEET                |
+| person       | person       | SPREADSHEET_PERSON_SHEET                 |
+| attachment   | attachment   | SPREADSHEET_ATTACHMENT_SHEET（追加予定） |
 
 画像本体は DATA_DIR_ID が指す Google Drive フォルダ配下に保存する。
 シートには画像のメタデータと Drive ファイル ID を保存する。
@@ -48,20 +49,20 @@ Base64 データ・画像バイナリ・認証トークンはシートに保存�
 ## 3. 関連
 
 ```text
-PERSON 1 ─── 0..N ISSUE
+person 1 ─── 0..N issue
                  │
-                 ├── 0..N COMMENT
+                 ├── 0..N comment
                  │          │
-                 │          └── 0..N ATTACHMENT
+                 │          └── 0..N attachment
                  │
-                 └── 0..N ATTACHMENT
+                 └── 0..N attachment
 ```
 
-- ISSUE.assignee_id は任意。空なら未割当。
-- COMMENT は必ず1つの ISSUE に属する。
-- ATTACHMENT は必ず1つの ISSUE に属する。
-- ATTACHMENT.comment_id が空なら課題本文の添付画像。
-- ATTACHMENT.comment_id がある場合はコメントの添付画像。
+- issue.assignee_id は任意。空なら未割当。
+- comment は必ず1つの issue に属する。
+- attachment は必ず1つの issue に属する。
+- attachment.comment_id が空なら課題本文の添付画像。
+- attachment.comment_id がある場合はコメントの添付画像。
 - コメント添付画像も同じ課題の画像として集計できる。
 - コメント添付画像の issue_id は、参照するコメントの issue_id と一致させる。
 - 同一の画像レコードを本文・コメントの両方に重複表示しない。
@@ -69,7 +70,7 @@ PERSON 1 ─── 0..N ISSUE
 ## 4. 論理 DDL
 
 ```sql
-CREATE TABLE "PERSON" (
+CREATE TABLE "person" (
     "id"    TEXT NOT NULL,
     "name"  TEXT NOT NULL,
     "email" TEXT,
@@ -89,7 +90,7 @@ CREATE TABLE "PERSON" (
         )
 );
 
-CREATE TABLE "ISSUE" (
+CREATE TABLE "issue" (
     "id"          TEXT NOT NULL,
     "title"       TEXT NOT NULL,
     "description" TEXT NOT NULL DEFAULT '',
@@ -104,7 +105,7 @@ CREATE TABLE "ISSUE" (
     CONSTRAINT "pk_issue" PRIMARY KEY ("id"),
     CONSTRAINT "fk_issue_assignee"
         FOREIGN KEY ("assignee_id")
-        REFERENCES "PERSON" ("id")
+        REFERENCES "person" ("id")
         ON DELETE SET NULL,
 
     CONSTRAINT "ck_issue_id" CHECK (length(trim("id")) > 0),
@@ -134,7 +135,7 @@ CREATE TABLE "ISSUE" (
         )
 );
 
-CREATE TABLE "COMMENT" (
+CREATE TABLE "comment" (
     "id"        TEXT NOT NULL,
     "issue_id"   TEXT NOT NULL,
     "body"      TEXT NOT NULL,
@@ -145,7 +146,7 @@ CREATE TABLE "COMMENT" (
     CONSTRAINT "uq_comment_id_issue" UNIQUE ("id", "issue_id"),
     CONSTRAINT "fk_comment_issue"
         FOREIGN KEY ("issue_id")
-        REFERENCES "ISSUE" ("id")
+        REFERENCES "issue" ("id")
         ON DELETE CASCADE,
 
     CONSTRAINT "ck_comment_id" CHECK (length(trim("id")) > 0),
@@ -155,7 +156,7 @@ CREATE TABLE "COMMENT" (
         CHECK (length(trim("author")) > 0)
 );
 
-CREATE TABLE "ATTACHMENT" (
+CREATE TABLE "attachment" (
     "id"          TEXT NOT NULL,
     "issue_id"     TEXT NOT NULL,
     "comment_id"   TEXT,
@@ -172,11 +173,11 @@ CREATE TABLE "ATTACHMENT" (
     CONSTRAINT "uq_attachment_drive_file" UNIQUE ("drive_file_id"),
     CONSTRAINT "fk_attachment_issue"
         FOREIGN KEY ("issue_id")
-        REFERENCES "ISSUE" ("id")
+        REFERENCES "issue" ("id")
         ON DELETE CASCADE,
     CONSTRAINT "fk_attachment_comment"
         FOREIGN KEY ("comment_id", "issue_id")
-        REFERENCES "COMMENT" ("id", "issue_id")
+        REFERENCES "comment" ("id", "issue_id")
         ON DELETE CASCADE,
 
     CONSTRAINT "ck_attachment_id"
@@ -210,26 +211,26 @@ SVG 等は含めない。アップロード機能の実装時に実データも�
 
 既存 GAS は列順を検証するため、以下の順序を契約とする。
 
-### ISSUE
+### issue
 
 ```text
 id,title,description,status,priority,assignee_id,due_date,created_on,updated_on,completed_on
 ```
 
-| 列          | 内容                              | 空欄           |
-|-------------|-----------------------------------|----------------|
-| id          | 課題 ID                           | 不可           |
-| title       | タイトル                          | 不可           |
-| description | 内容。UI 表記のみ「説明」から変更 | 可             |
-| status      | 未着手・進行中・保留・完了        | 不可           |
-| priority    | 低・中・高                        | 不可           |
-| assignee_id  | PERSON.id                         | 可：未割当     |
+| 列           | 内容                              | 空欄           |
+|--------------|-----------------------------------|----------------|
+| id           | 課題 ID                           | 不可           |
+| title        | タイトル                          | 不可           |
+| description  | 内容。UI 表記のみ「説明」から変更 | 可             |
+| status       | 未着手・進行中・保留・完了        | 不可           |
+| priority     | 低・中・高                        | 不可           |
+| assignee_id  | person.id                         | 可：未割当     |
 | due_date     | 期限。YYYY-MM-DD                  | 可：期限なし   |
 | created_on   | 作成日時                          | 不可           |
 | updated_on   | 更新日時・競合検知用              | 不可           |
 | completed_on | 現在の完了状態になった日時        | 完了以外は空欄 |
 
-### COMMENT
+### comment
 
 ```text
 id,issue_id,body,author,created_on
@@ -237,12 +238,12 @@ id,issue_id,body,author,created_on
 
 author は投稿時点のメールアドレス。
 取得できない場合は「ユーザー」とする。
-PERSON に登録されていない利用者の投稿も可能とするため、外部キーにしない。
+person に登録されていない利用者の投稿も可能とするため、外部キーにしない。
 
 コメント本文は必須。
 画像のみのコメントは現時点では対象外とする。
 
-### PERSON
+### person
 
 ```text
 id,name,email
@@ -253,27 +254,27 @@ email は保存時に前後の空白を除去し、小文字に正規化する�
 
 ログイン情報として取得したメールアドレスと照合し、
 一致した場合に name をステータスバーの表示名として使用する。
-PERSON は認証・認可のためのテーブルではない。
+person は認証・認可のためのテーブルではない。
 
-### ATTACHMENT
+### attachment
 
 ```text
 id,issue_id,comment_id,drive_file_id,file_name,mime_type,size_bytes,alt_text,sort_order,created_by,created_on
 ```
 
-| 列          | 内容                                               |
-|-------------|----------------------------------------------------|
-| id          | 添付画像 ID                                        |
-| issue_id     | 所属課題 ID。必須                                  |
-| comment_id   | 所属コメント ID。本文添付の場合は空欄              |
+| 列            | 内容                                               |
+|---------------|----------------------------------------------------|
+| id            | 添付画像 ID                                        |
+| issue_id      | 所属課題 ID。必須                                  |
+| comment_id    | 所属コメント ID。本文添付の場合は空欄              |
 | drive_file_id | Google Drive の画像ファイル ID                     |
-| file_name    | アップロード元のファイル名                         |
-| mime_type    | 検証済み画像形式                                   |
-| size_bytes   | ファイルサイズ。正の整数                           |
-| alt_text     | 画像の代替テキスト。任意                           |
-| sort_order   | 同一添付先の表示順。0以上                          |
-| created_by   | 登録時点のメールアドレス。取得不可時は「ユーザー」 |
-| created_on   | 登録日時                                           |
+| file_name     | アップロード元のファイル名                         |
+| mime_type     | 検証済み画像形式                                   |
+| size_bytes    | ファイルサイズ。正の整数                           |
+| alt_text      | 画像の代替テキスト。任意                           |
+| sort_order    | 同一添付先の表示順。0以上                          |
+| created_by    | 登録時点のメールアドレス。取得不可時は「ユーザー」 |
+| created_on    | 登録日時                                           |
 
 同一添付先で sort_order が重複した場合は created_on、id の順で並べる。
 Drive の共有 URL は永続化せず、drive_file_id を参照元とする。
@@ -303,7 +304,7 @@ Drive の共有 URL は永続化せず、drive_file_id を参照元とする。
 
 ## 7. 完了日時の更新規則
 
-| 保存前   | 保存後   | completed_on                  |
+| 保存前   | 保存後   | completed_on                 |
 |----------|----------|------------------------------|
 | 新規     | 完了以外 | 空欄                         |
 | 新規     | 完了     | 作成・更新と同じサーバー日時 |
@@ -319,30 +320,30 @@ Drive の共有 URL は永続化せず、drive_file_id を参照元とする。
 
 ## 8. 画面項目との対応
 
-| 画面項目・機能             | 参照／保存先                                   |
-|----------------------------|------------------------------------------------|
-| アプリタイトル             | .env の TITLE。DB 保存対象外                   |
-| 課題タイトル               | ISSUE.title                                    |
-| 内容                       | ISSUE.description                              |
-| ステータス                 | ISSUE.status                                   |
-| 優先度                     | ISSUE.priority                                 |
-| 担当者                     | ISSUE.assignee_id → PERSON.id / name            |
-| 期限・日付指定             | ISSUE.due_date                                  |
-| Today / Tomorrow           | 日付を計算して ISSUE.due_date に保存            |
-| 期限クリア                 | ISSUE.due_date を空欄に更新                     |
+| 画面項目・機能             | 参照／保存先                                    |
+|----------------------------|-------------------------------------------------|
+| アプリタイトル             | .env の TITLE。DB 保存対象外                    |
+| 課題タイトル               | issue.title                                     |
+| 内容                       | issue.description                               |
+| ステータス                 | issue.status                                    |
+| 優先度                     | issue.priority                                  |
+| 担当者                     | issue.assignee_id → person.id / name            |
+| 期限・日付指定             | issue.due_date                                  |
+| Today / Tomorrow           | 日付を計算して issue.due_date に保存            |
+| 期限クリア                 | issue.due_date を空欄に更新                     |
 | OverDue                    | status <> 完了 かつ due_date < 今日。保存しない |
-| 作成・更新・完了日時       | ISSUE.created_on / updated_on / completed_on      |
-| コメント本文・投稿者・日時 | COMMENT.body / author / created_on              |
-| 本文の複数画像             | ATTACHMENT。comment_id が空欄                   |
-| コメントの複数画像         | ATTACHMENT。comment_id が対象コメント ID        |
-| 検索                       | ISSUE.title / description を対象に算出         |
-| ステータス絞り込み         | ISSUE.status を対象に算出                      |
-| ステータス別件数           | ISSUE.status を集計                            |
-| 完了件数・進捗率           | ISSUE.status を集計                            |
-| ログイン表示名             | 実行時のログイン情報と PERSON.email を照合     |
-| サイドバー幅               | プロジェクト別 localStorage。DB 保存対象外     |
-| モック判定・プロジェクト名 | ビルド設定。DB 保存対象外                      |
-| 保存中・未保存等の表示     | クライアント状態。DB 保存対象外                |
+| 作成・更新・完了日時       | issue.created_on / updated_on / completed_on    |
+| コメント本文・投稿者・日時 | comment.body / author / created_on              |
+| 本文の複数画像             | attachment。comment_id が空欄                   |
+| コメントの複数画像         | attachment。comment_id が対象コメント ID        |
+| 検索                       | issue.title / description を対象に算出          |
+| ステータス絞り込み         | issue.status を対象に算出                       |
+| ステータス別件数           | issue.status を集計                             |
+| 完了件数・進捗率           | issue.status を集計                             |
+| ログイン表示名             | 実行時のログイン情報と person.email を照合      |
+| サイドバー幅               | プロジェクト別 localStorage。DB 保存対象外      |
+| モック判定・プロジェクト名 | ビルド設定。DB 保存対象外                       |
+| 保存中・未保存等の表示     | クライアント状態。DB 保存対象外                 |
 
 Today / Tomorrow / OverDue の日付判定は現行 UI に合わせて
 ブラウザーのローカル日付を使用する。
@@ -378,8 +379,8 @@ DB 上の削除成功と Drive 上の削除成功は別に扱う。
 
 - 課題の更新・削除は updated_on の一致を検証する。
 - 検証と書き込みは同じ ScriptLock の中で実行する。
-- 内容・プロパティ・添付画像の変更時は ISSUE.updated_on を更新する。
-- コメント追加のみでは ISSUE.updated_on を変更しない。
+- 内容・プロパティ・添付画像の変更時は issue.updated_on を更新する。
+- コメント追加のみでは issue.updated_on を変更しない。
 - コメント添付画像の登録はコメント登録処理の一部として扱う。
 - 同一スプレッドシートを複数 GAS プロジェクトから同時更新する運用は対象外。
 
@@ -391,12 +392,12 @@ DB 上の削除成功と Drive 上の削除成功は別に扱う。
 
 この文書だけでは次の機能は実装されない。
 
-1. .env.example に SPREADSHEET_ATTACHMENT_SHEET = ATTACHMENT を追加する。
+1. .env.example に SPREADSHEET_ATTACHMENT_SHEET = attachment を追加する。
 2. 設定の読み込み・必須検証・GAS 設定生成に添付画像シートを追加する。
 3. ISSUE_HEADERS_ の末尾に completed_on を追加する。
-4. 既存 ISSUE のヘッダー・データを明示的な移行処理で更新する。
+4. 既存 issue のヘッダー・データを明示的な移行処理で更新する。
 5. 完了日時のサーバー側更新規則を実装する。
-6. ATTACHMENT の読み書き・検証・画像アップロードを実装する。
+6. attachment の読み書き・検証・画像アップロードを実装する。
 7. Drive 操作の認可スコープと、画像閲覧・共有方式を設計する。
 8. Bootstrap / Repository / モックデータに追加項目を反映する。
 9. 課題削除に添付画像の削除処理を組み込む。
@@ -438,22 +439,22 @@ DB 上の削除成功と Drive 上の削除成功は別に扱う。
 現行コードは camelCase のプロパティ名を使用している。
 この設計書の変更だけでは、現行コードや実際のシートは変更されない。
 
-| 現行アプリのプロパティ | 設計上の列名 |
-|---|---|
-| assigneeId | assignee_id |
-| dueDate | due_date |
-| createdAt | created_on |
-| updatedAt | updated_on |
-| completedAt（追加予定） | completed_on |
-| issueId | issue_id |
-| commentId（追加予定） | comment_id |
+| 現行アプリのプロパティ  | 設計上の列名  |
+|-------------------------|---------------|
+| assigneeId              | assignee_id   |
+| dueDate                 | due_date      |
+| createdAt               | created_on    |
+| updatedAt               | updated_on    |
+| completedAt（追加予定） | completed_on  |
+| issueId                 | issue_id      |
+| commentId（追加予定）   | comment_id    |
 | driveFileId（追加予定） | drive_file_id |
-| fileName（追加予定） | file_name |
-| mimeType（追加予定） | mime_type |
-| sizeBytes（追加予定） | size_bytes |
-| altText（追加予定） | alt_text |
-| sortOrder（追加予定） | sort_order |
-| createdBy（追加予定） | created_by |
+| fileName（追加予定）    | file_name     |
+| mimeType（追加予定）    | mime_type     |
+| sizeBytes（追加予定）   | size_bytes    |
+| altText（追加予定）     | alt_text      |
+| sortOrder（追加予定）   | sort_order    |
+| createdBy（追加予定）   | created_by    |
 
 実装時は GAS の永続化境界で列名とプロパティ名を変換する。
 フロントエンドの既存プロパティ名の一括変更は必須としない。
