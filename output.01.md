@@ -1,0 +1,63 @@
+# cat2 export
+
+- Profile: Gemini Pro
+- Tokenizer: model:gpt-4o
+- Encoding: o200k_base
+- Limit: 64000 estimated tokens per file
+- Counts are tiktoken estimates, not Gemini token counts.
+
+````#file:tree
+gas-issuedb
+├── appsscript.json
+├── Code.js
+├── LICENSE
+└── README.md
+
+0 directories, 4 files
+````
+
+````Code.js
+function myFunction() {
+  
+}
+````
+
+````LICENSE
+MIT License
+
+Copyright (c) 2026 nebuka.keita
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+````README.md
+# gas-issuedb
+Google Apps Scriptを使用した課題管理WEBアプリ
+````
+
+````appsscript.json
+{
+  "timeZone": "Asia/Tokyo",
+  "dependencies": {
+  },
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8"
+}
+````
+
