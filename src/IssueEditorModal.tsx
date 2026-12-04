@@ -1,3 +1,4 @@
+import PillToggle from './PillToggle';
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { LoaderCircle, MessageSquare, Save, Trash2, X } from 'lucide-react';
@@ -193,28 +194,37 @@ export default function IssueEditorModal(props: Props) {
 
         <aside className="issue-modal-sub">
           <fieldset disabled={busy} className="issue-modal-fields">
-            <label className="field">
-              ステータス
-              <select
-                value={draft.status}
-                onChange={event => props.onChange({
-                  status: event.target.value as Issue['status'],
-                })}
-              >
-                {statuses.map(value => <option key={value}>{value}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              優先度
-              <select
-                value={draft.priority}
-                onChange={event => props.onChange({
-                  priority: event.target.value as Issue['priority'],
-                })}
-              >
-                {priorities.map(value => <option key={value}>{value}</option>)}
-              </select>
-            </label>
+            <PillToggle
+              label="ステータス"
+              value={draft.status}
+              options={statuses.map(value => ({
+                value,
+                label: value,
+                tone: value === '進行中' ? 'blue'
+                  : value === '保留' ? 'amber'
+                  : value === '完了' ? 'green'
+                  : 'gray',
+              }))}
+              disabled={busy}
+              onChange={value => props.onChange({
+                status: value as Issue['status'],
+              })}
+            />
+            <PillToggle
+              label="優先度"
+              value={draft.priority}
+              options={priorities.map(value => ({
+                value,
+                label: value,
+                tone: value === '高' ? 'red'
+                  : value === '中' ? 'blue'
+                  : 'gray',
+              }))}
+              disabled={busy}
+              onChange={value => props.onChange({
+                priority: value as Issue['priority'],
+              })}
+            />
             <label className="field">
               担当者
               <select
