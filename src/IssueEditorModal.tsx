@@ -1,3 +1,4 @@
+import IssueColumnResizer from './IssueColumnResizer';
 import DueDatePicker from './DueDatePicker';
 import PillToggle from './PillToggle';
 import { useLayoutEffect, useRef } from 'react';
@@ -192,6 +193,8 @@ export default function IssueEditorModal(props: Props) {
             )}
           </section>
         </main>
+
+        <IssueColumnResizer />
 
         <aside className="issue-modal-sub">
           <fieldset disabled={busy} className="issue-modal-fields">

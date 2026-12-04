@@ -707,3 +707,49 @@ tbody tr:hover { background: #25252a; }
   white-space: nowrap;
 }
 /* due-date-layout:end */
+
+/* issue-column-resize:start */
+.issue-modal-body {
+  grid-template-columns:
+    minmax(0, 1fr)
+    5px
+    min(var(--issue-right-width, 280px), 55vw);
+}
+.issue-modal-sub {
+  border-left: 0;
+}
+.issue-column-resizer {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  align-self: stretch;
+  background: #353539;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.issue-column-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.issue-column-resizer:hover::after,
+.issue-column-resizer:focus-visible::after,
+.issue-column-resizer.is-dragging::after {
+  background: #38bdf8;
+}
+.issue-column-resizer:focus-visible {
+  outline: 1px solid #7dd3fc;
+  outline-offset: -1px;
+}
+@media (max-width: 680px) {
+  .issue-column-resizer {
+    display: none;
+  }
+  .issue-modal-sub {
+    border-top: 1px solid #3c3c3c;
+  }
+}
+/* issue-column-resize:end */
