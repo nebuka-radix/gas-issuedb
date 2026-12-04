@@ -164,3 +164,29 @@ function addComment(issueId, body) {
     return comment;
   });
 }
+
+function deleteIssue(id, updatedAt) {
+  return withLock_(function() {
+    text_(id, '課題ID', 100, true);
+    text_(updatedAt, '更新日時', 100, true);
+    const sheets = sheets_();
+    const existing = rows_(sheets.issues, ISSUE_HEADERS_).find(function(row) {
+      return row.id === id;
+    });
+    if (!existing) throw new Error('課題が見つかりません。');
+    if (existing.updatedAt !== updatedAt) {
+      throw new Error('別の画面で更新されています。再読み込みしてください。');
+    }
+
+    const comments = rows_(sheets.comments, COMMENT_HEADERS_)
+      .filter(function(row) { return row.issueId === id; })
+      .sort(function(a, b) { return b._row - a._row; });
+
+    comments.forEach(function(row) {
+      sheets.comments.deleteRow(row._row);
+    });
+    sheets.issues.deleteRow(existing._row);
+    SpreadsheetApp.flush();
+    return { deleted: true };
+  });
+}

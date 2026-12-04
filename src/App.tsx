@@ -1,3 +1,4 @@
+import IssueEditorModal from './IssueEditorModal';
 import SidebarResizer from './SidebarResizer';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -106,6 +107,29 @@ export default function App() {
       setComment('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
+  }
+
+  async function deleteCurrentIssue() {
+    if (!draft?.id || busy) return;
+    if (!confirm('この課題と関連するコメントを削除します。この操作は取り消せません。削除しますか？')) return;
+    const target = draft;
+    setBusy(true);
+    setError('');
+    try {
+      await api.remove(target.id, target.updatedAt);
+      setData(current => ({
+        ...current,
+        issues: current.issues.filter(item => item.id !== target.id),
+        comments: current.comments.filter(item => item.issueId !== target.id),
+      }));
+      setDirty(false);
+      setDraft(null);
+      location.hash = '#/';
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const filtered = data.issues.filter(issue =>
@@ -331,89 +355,27 @@ export default function App() {
                       </table>
                       {!filtered.length && <div className="empty">該当する課題がありません。</div>}
                     </div>
-                  </> : draft ? <>
-                    <div className="page-heading">
-                      <div>
-                        <button className="back-link" disabled={busy}
-                          onClick={() => navigate('#/')}><ArrowLeft size={15} /> 課題リストに戻る</button>
-                        <h1>{draft.id ? '課題を編集' : '新しい課題'}</h1>
-                      </div>
-                      <button className="primary" disabled={busy || !draft.title.trim()}
-                        onClick={() => void save()}>
-                        {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}
-                        保存
-                      </button>
-                    </div>
-
-                    <fieldset disabled={busy} className="editor-grid">
-                      <section className="space-y-5">
-                        <label className="field">タイトル
-                          <input value={draft.title} maxLength={200} required
-                            placeholder="課題のタイトルを入力"
-                            onChange={e => update({ title: e.target.value })} />
-                        </label>
-                        <label className="field">説明
-                          <textarea rows={10} value={draft.description} maxLength={20000}
-                            placeholder="背景、対応内容、完了条件など"
-                            onChange={e => update({ description: e.target.value })} />
-                        </label>
-
-                        <div className="comments-heading"><MessageSquare size={16} />
-                          コメント <span className="text-zinc-500">{comments.length}</span>
-                        </div>
-                        {comments.map(item => <article key={item.id} className="comment">
-                          <div className="mb-2 flex flex-wrap gap-3 text-xs text-zinc-500">
-                            <span className="text-zinc-300">{item.author}</span>
-                            <time>{formatDate(item.createdAt)}</time>
-                          </div>
-                          <p className="whitespace-pre-wrap break-words">{item.body}</p>
-                        </article>)}
-                        {draft.id ? <div className="space-y-3">
-                          <textarea aria-label="新しいコメント" rows={3}
-                            placeholder="コメントを入力..." maxLength={10000}
-                            value={comment} onChange={e => setComment(e.target.value)} />
-                          <button className="secondary" disabled={!comment.trim() || busy}
-                            onClick={() => void postComment()}>コメントを追加</button>
-                        </div> : <p className="text-sm text-zinc-500">
-                          コメントは課題の保存後に追加できます。
-                        </p>}
-                      </section>
-
-                      <section className="properties space-y-5">
-                        <h2>プロパティ</h2>
-                        <label className="field">ステータス
-                          <select value={draft.status}
-                            onChange={e => update({ status: e.target.value as Issue['status'] })}>
-                            {statuses.map(value => <option key={value}>{value}</option>)}
-                          </select>
-                        </label>
-                        <label className="field">優先度
-                          <select value={draft.priority}
-                            onChange={e => update({ priority: e.target.value as Issue['priority'] })}>
-                            {priorities.map(value => <option key={value}>{value}</option>)}
-                          </select>
-                        </label>
-                        <label className="field">担当者
-                          <select value={draft.assigneeId}
-                            onChange={e => update({ assigneeId: e.target.value })}>
-                            <option value="">未割当</option>
-                            {data.persons.map(person =>
-                              <option key={person.id} value={person.id}>{person.name}</option>)}
-                          </select>
-                        </label>
-                        <label className="field">期限
-                          <input type="date" value={draft.dueDate}
-                            onChange={e => update({ dueDate: e.target.value })} />
-                        </label>
-                        <div className="space-y-2 border-t border-zinc-700 pt-4 text-xs text-zinc-500">
-                          <p>作成: {formatDate(draft.createdAt)}</p>
-                          <p>更新: {formatDate(draft.updatedAt)}</p>
-                        </div>
-                      </section>
-                    </fieldset>
-                  </> : <div className="empty">
+                  </> : draft ? (
+                    <IssueEditorModal
+                      draft={draft}
+                      persons={data.persons}
+                      comments={comments}
+                      comment={comment}
+                      busy={busy}
+                      dirty={dirty}
+                      error={error}
+                      onChange={update}
+                      onCommentChange={setComment}
+                      onSave={() => void save()}
+                      onPostComment={() => void postComment()}
+                      onDelete={() => void deleteCurrentIssue()}
+                      onClose={() => navigate('#/')}
+                    />
+                  ) : <div className="empty">
                     課題が見つかりません。
-                    <button className="secondary" onClick={() => navigate('#/')}>一覧に戻る</button>
+                    <button className="secondary" onClick={() => navigate('#/')}>
+                      一覧に戻る
+                    </button>
                   </div>}
                 </motion.div>
               </AnimatePresence>

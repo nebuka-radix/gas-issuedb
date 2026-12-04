@@ -8,6 +8,7 @@ interface GasRunner {
   withFailureHandler(callback: (error: { message?: string }) => void): GasRunner;
   getBootstrap(): void;
   saveIssue(issue: unknown): void;
+  deleteIssue(id: string, updatedAt: string): void;
   addComment(issueId: string, body: string): void;
 }
 

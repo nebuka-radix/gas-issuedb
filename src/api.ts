@@ -58,6 +58,18 @@ const mock: Repository = {
     localStorage.setItem(storageKey, JSON.stringify(data));
     return saved;
   },
+  async remove(id, updatedAt) {
+    await pause();
+    const data = read();
+    const existing = data.issues.find(item => item.id === id);
+    if (!existing) throw new Error('課題が見つかりません。');
+    if (existing.updatedAt !== updatedAt) {
+      throw new Error('別の画面で更新されています。再読み込みしてください。');
+    }
+    data.issues = data.issues.filter(item => item.id !== id);
+    data.comments = data.comments.filter(item => item.issueId !== id);
+    localStorage.setItem(storageKey, JSON.stringify(data));
+  },
   async comment(issueId, body) {
     await pause();
     const data = read();
@@ -71,7 +83,7 @@ const mock: Repository = {
 };
 
 function call<T>(
-  method: 'getBootstrap' | 'saveIssue' | 'addComment',
+  method: 'getBootstrap' | 'saveIssue' | 'addComment' | 'deleteIssue',
   ...args: unknown[]
 ): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -85,12 +97,14 @@ function call<T>(
       .withFailureHandler(error => reject(new Error(error.message || '通信に失敗しました。')));
     if (method === 'getBootstrap') runner.getBootstrap();
     else if (method === 'saveIssue') runner.saveIssue(args[0]);
-    else runner.addComment(String(args[0]), String(args[1]));
+    else if (method === 'addComment') runner.addComment(String(args[0]), String(args[1]));
+    else runner.deleteIssue(String(args[0]), String(args[1]));
   });
 }
 
 export const api: Repository = __MOCK__ ? mock : {
   load: () => call<Bootstrap>('getBootstrap'),
   save: issue => call<Issue>('saveIssue', issue),
+  remove: (id, updatedAt) => call<void>('deleteIssue', id, updatedAt),
   comment: (id, body) => call<Comment>('addComment', id, body),
 };
