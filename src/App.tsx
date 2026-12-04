@@ -1,6 +1,6 @@
-import IssueSortPanel from './IssueSortPanel';
-import { normalizeSortRules, sortIssues } from './issueSort';
-import type { SortRule } from './issueSort';
+import IssuePresetButtons from './IssuePresetButtons';
+import { applyIssuePreset, isIssuePreset, japanDay, myAssigneeIds } from './issuePresets';
+import type { IssuePreset } from './issuePresets';
 import StatusBar from './StatusBar';
 import IssueEditorModal from './IssueEditorModal';
 import SidebarResizer from './SidebarResizer';
@@ -33,22 +33,34 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() => [...statuses]);
   const [comment, setComment] = useState('');
-  const sortStorageKey = `gas-issuedb:issue-sort:v1:${__PROJECT__}`;
-  const [sortStorageError, setSortStorageError] = useState('');
-  const [sortRules, setSortRules] = useState<SortRule[]>(() => {
+  const presetStorageKey = `gas-issuedb:issue-preset:v1:${__PROJECT__}`;
+  const [presetStorageError, setPresetStorageError] = useState('');
+  const [issuePreset, setIssuePreset] = useState<IssuePreset>(() => {
     try {
-      return normalizeSortRules(JSON.parse(localStorage.getItem(sortStorageKey) || '[]'));
-    } catch { return []; }
+      const saved = localStorage.getItem(presetStorageKey);
+      return isIssuePreset(saved) ? saved : 'incomplete';
+    } catch { return 'incomplete'; }
   });
+  const [today, setToday] = useState(() => japanDay());
+
+  useEffect(() => {
+    const refresh = () => setToday(japanDay());
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   useEffect(() => {
     try {
-      localStorage.setItem(sortStorageKey, JSON.stringify(sortRules));
-      setSortStorageError('');
+      localStorage.setItem(presetStorageKey, issuePreset);
+      setPresetStorageError('');
     } catch {
-      setSortStorageError('並び替え設定を保存できません。この画面内では引き続き利用できます。');
+      setPresetStorageError('表示プリセットを保存できません。この画面内では引き続き利用できます。');
     }
-  }, [sortRules, sortStorageKey]);
+  }, [issuePreset, presetStorageKey]);
 
 
   async function load() {
@@ -165,7 +177,7 @@ export default function App() {
     selectedStatuses.includes(issue.status) &&
     `${issue.title} ${issue.description}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const sortedIssues = sortIssues(filtered, sortRules, data.persons, commentCounts);
+  const sortedIssues = applyIssuePreset(filtered, issuePreset, data, today);
   const comments = data.comments.filter(item => item.issueId === draft?.id);
   const completed = data.issues.filter(item => item.status === '完了').length;
 
@@ -351,11 +363,13 @@ export default function App() {
 
                     
 
-                    <IssueSortPanel
-                      rules={sortRules}
-                      onChange={next => setSortRules(normalizeSortRules(next))}
-                      storageError={sortStorageError}
-                    />
+                    <IssuePresetButtons value={issuePreset} onChange={setIssuePreset} />
+                    {issuePreset === 'assignedToMe' && myAssigneeIds(data).size === 0 && (
+                      <p className="issue-preset-notice" role="status">
+                        ログインユーザーのメールアドレスに一致する担当者が見つかりません。PERSON の登録を確認してください。モック環境では現在ユーザーのメールアドレス設定も必要です。
+                      </p>
+                    )}
+                    {presetStorageError && <p className="issue-preset-notice" role="status">{presetStorageError}</p>}
                     <div className="table-scroll">
                       <table>
                         <thead><tr>

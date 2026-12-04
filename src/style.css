@@ -881,18 +881,14 @@ tbody tr:hover { background: #25252a; }
 }
 /* issue-comment-count:end */
 
-/* multi-issue-sort:v1 */
-.issue-sort { margin: 0 0 20px; min-width: 0; }
-.issue-sort-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.issue-sort-summary { color: #a1a1aa; font-size: 12px; overflow-wrap: anywhere; }
-.issue-sort-panel { margin-top: 12px; padding: 14px; border: 1px solid #45454b; border-radius: 5px; background: #252526; }
-.issue-sort-panel[hidden] { display: none; }
-.issue-sort-help { margin: 0 0 12px; color: #9999a3; font-size: 11px; line-height: 1.7; }
-.issue-sort-rules { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.issue-sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.issue-sort-index { width: 20px; flex-shrink: 0; color: #7dd3fc; font-size: 12px; }
-.issue-sort-row > select { width: auto; max-width: 100%; min-width: 90px; font-size: 12px; }
-.issue-sort-actions, .issue-sort-bottom { display: flex; align-items: center; gap: 6px; }
-.issue-sort-actions button { padding: 7px; }
-.issue-sort-bottom { flex-wrap: wrap; margin: 14px 0; }
-.issue-sort-storage-error { margin-top: 8px; color: #f3d48c; font-size: 11px; }
+/* issue-presets:v1 */
+.issue-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.issue-preset-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 8px 12px; border: 1px solid #45454b; border-radius: 5px;
+  background: #2b2b30; color: #b7b7c0; font-size: 12px; line-height: 1.5;
+}
+.issue-preset-button:hover { border-color: #64748b; background: #36363d; color: #eee; }
+.issue-preset-button.is-selected { border-color: #38bdf8; background: #164b70; color: #e0f2fe; }
+.issue-preset-button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 3px; }
+.issue-preset-notice { margin: -8px 0 16px; color: #f3d48c; font-size: 12px; line-height: 1.7; }
