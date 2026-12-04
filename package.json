@@ -11,7 +11,8 @@
     "push": "node scripts/project.mjs push",
     "clasp:login": "clasp login",
     "build:project1": "node scripts/project.mjs build project1",
-    "deploy:project1": "node scripts/project.mjs push project1"
+    "deploy:project1": "node scripts/project.mjs push project1",
+    "dev:project1": "node scripts/project.mjs dev project1"
   },
   "dependencies": {
     "framer-motion": "^12.0.0",
