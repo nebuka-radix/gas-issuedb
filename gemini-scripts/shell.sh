@@ -1,6 +1,6 @@
 mkdir -p gemini-scripts
 
-cat > gemini-scripts/012-use-colored-pill-toggles.sh <<'SCRIPT'
+cat > gemini-scripts/013-refine-pill-selection-style.sh <<'SCRIPT'
 #!/bin/zsh
 set -euo pipefail
 
@@ -10,65 +10,22 @@ node --input-type=module <<'NODE'
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
-const path = 'src/IssueEditorModal.tsx';
+const path = 'src/PillToggle.tsx';
 let source = readFileSync(path, 'utf8');
 
-if (source.includes("import PillToggle from './PillToggle';")) {
-  throw new Error('ピル形式のトグルは適用済みです。');
-}
-
-function replaceOne(pattern, replacement, label) {
-  const matches = [...source.matchAll(pattern)];
-  if (matches.length !== 1) {
-    throw new Error(
-      `${label}: 対象が ${matches.length} 件のため停止しました。ファイルは変更していません。`,
-    );
-  }
-  source = source.replace(pattern, () => replacement);
-}
-
-replaceOne(
-  /<label className="field">\s*ステータス\s*<select[\s\S]*?<\/select>\s*<\/label>/g,
-  `<PillToggle
-              label="ステータス"
-              value={draft.status}
-              options={statuses.map(value => ({
-                value,
-                label: value,
-                tone: value === '進行中' ? 'blue'
-                  : value === '保留' ? 'amber'
-                  : value === '完了' ? 'green'
-                  : 'gray',
-              }))}
-              disabled={busy}
-              onChange={value => props.onChange({
-                status: value as Issue['status'],
-              })}
-            />`,
-  'ステータス',
+source = source.replace(
+  /^import \{ Check \} from 'lucide-react';\r?\n/m,
+  '',
 );
 
-replaceOne(
-  /<label className="field">\s*優先度\s*<select[\s\S]*?<\/select>\s*<\/label>/g,
-  `<PillToggle
-              label="優先度"
-              value={draft.priority}
-              options={priorities.map(value => ({
-                value,
-                label: value,
-                tone: value === '高' ? 'red'
-                  : value === '中' ? 'blue'
-                  : 'gray',
-              }))}
-              disabled={busy}
-              onChange={value => props.onChange({
-                priority: value as Issue['priority'],
-              })}
-            />`,
-  '優先度',
-);
+const indicator = /[ \t]*<span className="pill-indicator" aria-hidden="true">\s*\{selected \? <Check size=\{12\} strokeWidth=\{3\} \/> : null\}\s*<\/span>\r?\n/g;
+const matches = [...source.matchAll(indicator)];
 
-source = "import PillToggle from './PillToggle';\n" + source;
+if (matches.length === 1) {
+  source = source.replace(indicator, '');
+} else if (matches.length > 1 || source.includes('pill-indicator')) {
+  throw new Error('チェックマークの削除対象を特定できません。変更を停止しました。');
+}
 
 const parsed = ts.createSourceFile(
   path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
@@ -81,201 +38,71 @@ if (parsed.parseDiagnostics.length) {
   throw new Error('構文エラーを検出したため、ファイルは変更していません。');
 }
 
-writeFileSync(path, source);
-console.log('ステータスと優先度をピル形式へ変更しました。');
-NODE
+const cssPath = 'src/style.css';
+let css = readFileSync(cssPath, 'utf8');
 
-cat > src/PillToggle.tsx <<'EOF'
-import { useId, useRef } from 'react';
-import { Check } from 'lucide-react';
-
-type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red';
-
-interface Option {
-  value: string;
-  label: string;
-  tone: Tone;
+if (!css.includes('/* colored-pill-toggles:v1 */')) {
+  throw new Error('前回のピルトグル用 CSS がありません。012 の適用を確認してください。');
 }
 
-interface Props {
-  label: string;
-  value: string;
-  options: Option[];
-  disabled?: boolean;
-  onChange(value: string): void;
-}
+const start = '/* pill-selection-style:start */';
+const end = '/* pill-selection-style:end */';
 
-export default function PillToggle({
-  label, value, options, disabled = false, onChange,
-}: Props) {
-  const labelId = useId();
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  const selectedIndex = options.findIndex(option => option.value === value);
-
-  function choose(index: number) {
-    if (disabled || !options.length) return;
-    const target = (index + options.length) % options.length;
-    onChange(options[target].value);
-    buttons.current[target]?.focus();
-  }
-
-  return (
-    <div className="pill-field">
-      <span id={labelId} className="pill-field-label">{label}</span>
-      <div
-        className="pill-group"
-        role="radiogroup"
-        aria-labelledby={labelId}
-        aria-disabled={disabled}
-      >
-        {options.map((option, index) => {
-          const selected = value === option.value;
-          return (
-            <button
-              key={option.value}
-              ref={element => { buttons.current[index] = element; }}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              tabIndex={selected || (selectedIndex < 0 && index === 0) ? 0 : -1}
-              disabled={disabled}
-              className={`pill-option pill-${option.tone}${selected ? ' is-selected' : ''}`}
-              onClick={() => onChange(option.value)}
-              onKeyDown={event => {
-                if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  choose(index + 1);
-                } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  choose(index - 1);
-                } else if (event.key === 'Home') {
-                  event.preventDefault();
-                  choose(0);
-                } else if (event.key === 'End') {
-                  event.preventDefault();
-                  choose(options.length - 1);
-                }
-              }}
-            >
-              <span className="pill-indicator" aria-hidden="true">
-                {selected ? <Check size={12} strokeWidth={3} /> : null}
-              </span>
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-EOF
-
-node --input-type=module <<'NODE'
-import { readFileSync, writeFileSync } from 'node:fs';
-
-const path = 'src/style.css';
-const source = readFileSync(path, 'utf8');
-const marker = '/* colored-pill-toggles:v1 */';
-
-if (source.includes(marker)) {
-  throw new Error('ピル用 CSS は適用済みです。');
-}
-
-writeFileSync(path, source.trimEnd() + `
-
-${marker}
-.pill-field {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.pill-field-label {
-  color: #aaa;
-  font-size: 12px;
-}
-.pill-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+const block = `${start}
 .pill-option {
-  --pill-text: #c4c4ca;
-  --pill-border: #62626c;
-  --pill-hover: #34343b;
-  --pill-selected: #42424b;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 5px 10px;
-  border: 1px solid var(--pill-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--pill-text);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
-}
-.pill-blue {
-  --pill-text: #a4d8ff;
-  --pill-border: #397fae;
-  --pill-hover: #20394c;
-  --pill-selected: #164b70;
-}
-.pill-amber {
-  --pill-text: #f3d48c;
-  --pill-border: #9c7d36;
-  --pill-hover: #40371f;
-  --pill-selected: #59451c;
-}
-.pill-green {
-  --pill-text: #a2e3be;
-  --pill-border: #438360;
-  --pill-hover: #243d30;
-  --pill-selected: #24513b;
-}
-.pill-red {
-  --pill-text: #ffb6b6;
-  --pill-border: #a65c5c;
-  --pill-hover: #462929;
-  --pill-selected: #6a3030;
+  gap: 0;
+  padding: 6px 13px;
+  border-color: #45454b;
+  background: #2b2b30;
+  color: #a1a1aa;
+  box-shadow: none;
+  font-weight: 500;
 }
 .pill-option:hover:not(:disabled) {
-  background: var(--pill-hover);
+  border-color: #64646e;
+  background: #36363d;
+  color: #dedee3;
 }
 .pill-option.is-selected {
+  border-color: var(--pill-border);
   background: var(--pill-selected);
+  color: var(--pill-text);
   box-shadow: inset 0 0 0 1px var(--pill-border);
   font-weight: 600;
 }
 .pill-option.is-selected:hover:not(:disabled) {
+  border-color: var(--pill-border);
   background: var(--pill-selected);
+  color: var(--pill-text);
 }
-.pill-option:focus-visible {
-  outline: 2px solid #e0f2fe;
-  outline-offset: 3px;
+${end}`;
+
+const startIndex = css.indexOf(start);
+const endIndex = css.indexOf(end);
+
+if ((startIndex === -1) !== (endIndex === -1) ||
+    (startIndex !== -1 && endIndex < startIndex)) {
+  throw new Error('ピル用 CSS の管理マーカーが不正です。');
 }
-.pill-indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-}
-`);
-console.log('ピルの配色と選択中のスタイルを追加しました。');
+
+css = startIndex === -1
+  ? css.trimEnd() + '\n\n' + block + '\n'
+  : css.slice(0, startIndex) + block + css.slice(endIndex + end.length);
+
+// 使用しなくなったチェックマーク用スタイルを削除します。
+css = css.replace(/\.pill-indicator\s*\{[^}]*\}\s*/g, '');
+
+writeFileSync(path, source);
+writeFileSync(cssPath, css);
+console.log('非選択ピルをグレーに統一し、チェックマークを削除しました。');
 NODE
 
 npm run typecheck
 npm run build:mock
 
 git add .
-git commit -m 'ステータスと優先度を色付きピルトグルに変更'
+git commit -m 'ピルの選択色を限定しチェックマークを削除'
 SCRIPT
 
-chmod +x gemini-scripts/012-use-colored-pill-toggles.sh
-zsh gemini-scripts/012-use-colored-pill-toggles.sh
+chmod +x gemini-scripts/013-refine-pill-selection-style.sh
+zsh gemini-scripts/013-refine-pill-selection-style.sh

@@ -1,5 +1,4 @@
 import { useId, useRef } from 'react';
-import { Check } from 'lucide-react';
 
 type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red';
 
@@ -69,9 +68,6 @@ export default function PillToggle({
                 }
               }}
             >
-              <span className="pill-indicator" aria-hidden="true">
-                {selected ? <Check size={12} strokeWidth={3} /> : null}
-              </span>
               {option.label}
             </button>
           );

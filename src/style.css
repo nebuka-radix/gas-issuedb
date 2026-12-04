@@ -579,11 +579,31 @@ tbody tr:hover { background: #25252a; }
   outline: 2px solid #e0f2fe;
   outline-offset: 3px;
 }
-.pill-indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
+/* pill-selection-style:start */
+.pill-option {
+  gap: 0;
+  padding: 6px 13px;
+  border-color: #45454b;
+  background: #2b2b30;
+  color: #a1a1aa;
+  box-shadow: none;
+  font-weight: 500;
 }
+.pill-option:hover:not(:disabled) {
+  border-color: #64646e;
+  background: #36363d;
+  color: #dedee3;
+}
+.pill-option.is-selected {
+  border-color: var(--pill-border);
+  background: var(--pill-selected);
+  color: var(--pill-text);
+  box-shadow: inset 0 0 0 1px var(--pill-border);
+  font-weight: 600;
+}
+.pill-option.is-selected:hover:not(:disabled) {
+  border-color: var(--pill-border);
+  background: var(--pill-selected);
+  color: var(--pill-text);
+}
+/* pill-selection-style:end */
