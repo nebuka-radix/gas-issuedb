@@ -9,7 +9,9 @@
     "build": "node scripts/project.mjs build",
     "build:mock": "node scripts/project.mjs mock",
     "push": "node scripts/project.mjs push",
-    "clasp:login": "clasp login"
+    "clasp:login": "clasp login",
+    "build:project1": "node scripts/project.mjs build project1",
+    "deploy:project1": "node scripts/project.mjs push project1"
   },
   "dependencies": {
     "framer-motion": "^12.0.0",

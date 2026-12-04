@@ -1,66 +1,64 @@
 mkdir -p gemini-scripts
 
-cat > gemini-scripts/004-fix-empty-state-closing-tag.sh <<'SCRIPT'
+cat > gemini-scripts/005-add-project-npm-commands.sh <<'SCRIPT'
 #!/bin/zsh
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
 node --input-type=module <<'NODE'
-import { readFileSync, writeFileSync } from 'node:fs';
-import ts from 'typescript';
+import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 
-const path = 'src/App.tsx';
-const source = readFileSync(path, 'utf8');
+const path = 'package.json';
+const pkg = JSON.parse(readFileSync(path, 'utf8'));
 
-const pattern = /(<button className="secondary" onClick=\{\(\) => navigate\('#\/'\)\}>一覧に戻る<\/button>\s*)<\/>(\}\s*<\/motion\.div>)/g;
-const fixedPattern = /<button className="secondary" onClick=\{\(\) => navigate\('#\/'\)\}>一覧に戻る<\/button>\s*<\/div>\}\s*<\/motion\.div>/;
+if (!existsSync('scripts/project.mjs')) {
+  throw new Error('scripts/project.mjs がありません。変更を停止しました。');
+}
+if (!existsSync('.env.example')) {
+  throw new Error('.env.example がありません。変更を停止しました。');
+}
 
-const matches = [...source.matchAll(pattern)];
-let candidate = source;
+pkg.scripts = {
+  ...pkg.scripts,
+  dev: 'node scripts/project.mjs dev',
+  'build:project1': 'node scripts/project.mjs build project1',
+  'deploy:project1': 'node scripts/project.mjs push project1',
+};
 
-if (matches.length === 1) {
-  candidate = source.replace(pattern, '$1</div>$2');
-} else if (matches.length === 0 && fixedPattern.test(source)) {
-  console.log('対象箇所は修正済みです。構文を確認します。');
+writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+
+const envPath = '.env.project1.local';
+if (!existsSync(envPath)) {
+  copyFileSync('.env.example', envPath);
+  console.log(`${envPath} を作成しました。接続設定を入力してください。`);
 } else {
-  throw new Error(
-    `修正対象を一意に特定できませんでした（${matches.length} 件）。ファイルは変更していません。`,
-  );
+  console.log(`${envPath} は既存の内容を保持しました。`);
 }
 
-const parsed = ts.createSourceFile(
-  path,
-  candidate,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX,
-);
-
-if (parsed.parseDiagnostics.length > 0) {
-  for (const diagnostic of parsed.parseDiagnostics) {
-    const position = parsed.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
-    console.error(
-      `${path}:${position.line + 1}:${position.character + 1} ` +
-      ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-    );
-  }
-  throw new Error('構文エラーが残るため、ファイルは変更していません。');
+console.log('npm コマンドを設定しました。');
+for (const name of ['dev', 'build:project1', 'deploy:project1']) {
+  console.log(`  ${name}: ${pkg.scripts[name]}`);
 }
-
-if (candidate !== source) {
-  writeFileSync(path, candidate);
-  console.log('課題が見つからない場合の閉じタグを </div>} に修正しました。');
-}
-console.log('TypeScript の構文解析に成功しました。');
 NODE
+
+# 実設定ファイルが Git の除外対象であることを確認します。
+if ! git check-ignore -q .env.project1.local; then
+  print -u2 '.env.project1.local が Git の除外対象ではありません。コミットを停止します。'
+  exit 1
+fi
+
+if git ls-files --error-unmatch .env.project1.local >/dev/null 2>&1; then
+  print -u2 '.env.project1.local がすでに Git 管理されています。コミットを停止します。'
+  exit 1
+fi
 
 npm run typecheck
 npm run build:mock
 
 git add .
-git commit -m '課題未検出画面のJSX閉じタグを修正'
+git commit -m 'project1用のビルドとデプロイコマンドを追加'
 SCRIPT
 
-chmod +x gemini-scripts/004-fix-empty-state-closing-tag.sh
-zsh gemini-scripts/004-fix-empty-state-closing-tag.sh
+chmod +x gemini-scripts/005-add-project-npm-commands.sh
+zsh gemini-scripts/005-add-project-npm-commands.sh
