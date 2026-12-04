@@ -126,10 +126,26 @@ export default function App() {
 
       <div className="workspace">
         <nav className="activitybar" aria-label="メインナビゲーション">
-          <button title="課題一覧" aria-label="課題一覧"
-            onClick={() => navigate('#/')}><ListTodo /></button>
-          <button title="課題を作成" aria-label="課題を作成"
-            onClick={() => navigate('#/issues/new')}><Plus /></button>
+          <button
+            type="button"
+            className={route !== '#/issues/new' ? 'activity-item is-active' : 'activity-item'}
+            aria-current={route !== '#/issues/new' ? 'true' : undefined}
+            title="課題一覧"
+            aria-label="課題一覧"
+            onClick={() => navigate('#/')}
+          >
+            <ListTodo size={23} />
+          </button>
+          <button
+            type="button"
+            className={route === '#/issues/new' ? 'activity-item is-active' : 'activity-item'}
+            aria-current={route === '#/issues/new' ? 'true' : undefined}
+            title="課題を作成"
+            aria-label="課題を作成"
+            onClick={() => navigate('#/issues/new')}
+          >
+            <Plus size={23} />
+          </button>
         </nav>
 
         <aside className="sidebar">
