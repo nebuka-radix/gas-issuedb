@@ -133,6 +133,14 @@ export default function App() {
     }
   }
 
+  const commentCounts = new Map<string, number>();
+  for (const item of data.comments) {
+    commentCounts.set(
+      item.issueId,
+      (commentCounts.get(item.issueId) || 0) + 1,
+    );
+  }
+
   const filtered = data.issues.filter(issue =>
     selectedStatuses.includes(issue.status) &&
     `${issue.title} ${issue.description}`.toLowerCase().includes(query.toLowerCase()),
@@ -333,7 +341,7 @@ export default function App() {
                       <table>
                         <thead><tr>
                           <th>課題</th><th>ステータス</th><th>優先度</th>
-                          <th>担当者</th><th>期限</th>
+                          <th>担当者</th><th>期限</th><th className="issue-comments-column">コメント</th>
                         </tr></thead>
                         <tbody>{filtered.map(issue => (
                           <tr key={issue.id}>
@@ -351,6 +359,18 @@ export default function App() {
                             </td>
                             <td>{data.persons.find(person => person.id === issue.assigneeId)?.name || '未割当'}</td>
                             <td>{issue.dueDate || '—'}</td>
+                            <td className="issue-comments-column">
+                              <span
+                                className={`issue-comment-count${commentCounts.get(issue.id) ? ' has-comments' : ''}`}
+                                aria-label={`コメント ${commentCounts.get(issue.id) || 0} 件`}
+                                title={`コメント ${commentCounts.get(issue.id) || 0} 件`}
+                              >
+                                <MessageSquare size={16} aria-hidden="true" />
+                                <span className="issue-comment-count-badge" aria-hidden="true">
+                                  {commentCounts.get(issue.id) || 0}
+                                </span>
+                              </span>
+                            </td>
                           </tr>
                         ))}</tbody>
                       </table>

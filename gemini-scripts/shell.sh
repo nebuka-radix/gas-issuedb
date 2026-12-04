@@ -1,91 +1,69 @@
 mkdir -p gemini-scripts
 
-cat > gemini-scripts/023-fix-markdown-table-alignment.sh <<'SCRIPT'
+cat > gemini-scripts/024-show-issue-comment-count.sh <<'SCRIPT'
 #!/bin/zsh
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-# 提示された入力に対して、Prettier の表整形結果を検証します。
-node --input-type=module <<'NODE'
-import assert from 'node:assert/strict';
-import { format } from 'prettier/standalone';
-import * as markdown from 'prettier/plugins/markdown';
-
-const input = [
-  'トップ画面と課題編集画面の基本的な操作を確認します。',
-  '',
-  '',
-  '# sdflkgj',
-  '## sdfg',
-  '',
-  '',
-  '| no | name | value | ',
-  '| --- | --- | --- | ',
-  '| 1 | aaa | 111 | ',
-  '',
-].join('\n');
-
-const formatted = await format(input, {
-  parser: 'markdown',
-  plugins: [markdown],
-  proseWrap: 'preserve',
-  embeddedLanguageFormatting: 'off',
-  endOfLine: 'lf',
-  tabWidth: 2,
-  printWidth: 100,
-});
-
-const rows = formatted.split('\n').filter(line => line.startsWith('|'));
-assert.equal(rows.length, 3, '表の3行を検出できません。');
-
-const pipePositions = line =>
-  [...line.matchAll(/\|/g)].map(match => match.index);
-
-const expected = pipePositions(rows[0]);
-for (const row of rows) {
-  assert.deepEqual(
-    pipePositions(row),
-    expected,
-    '整形後の表で区切り位置が揃っていません。',
-  );
-}
-
-console.log('整形後のMarkdown:\n');
-console.log(formatted);
-console.log('表の区切り位置:', expected);
-console.log('提示された表の整形テストに成功しました。');
-NODE
-
 node --input-type=module <<'NODE'
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
-const path = 'src/MarkdownContentEditor.tsx';
+const path = 'src/App.tsx';
 let source = readFileSync(path, 'utf8');
 
-const marker = '// markdown-table-alignment:v1';
+if (source.includes('const commentCounts =')) {
+  throw new Error('コメント数の表示は適用済みです。');
+}
 
-if (!source.includes(marker)) {
-  const anchor = "      wordWrap: 'on',";
-  const count = source.split(anchor).length - 1;
-
+function replaceOne(target, replacement, label) {
+  const count = source.split(target).length - 1;
   if (count !== 1) {
     throw new Error(
-      `Monaco の折り返し設定が ${count} 件あります。ファイルは変更していません。`,
+      `${label}: 対象が ${count} 件のため停止しました。ファイルは変更していません。`,
+    );
+  }
+  source = source.replace(target, () => replacement);
+}
+
+replaceOne(
+  '  const filtered = data.issues.filter(issue =>',
+  `  const commentCounts = new Map<string, number>();
+  for (const item of data.comments) {
+    commentCounts.set(
+      item.issueId,
+      (commentCounts.get(item.issueId) || 0) + 1,
     );
   }
 
-  source = source.replace(
-    anchor,
-    `      ${marker}
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      fontLigatures: false,
-      fontWeight: 'normal',
-      letterSpacing: 0,
-      wordWrap: 'off',`,
-  );
-}
+  const filtered = data.issues.filter(issue =>`,
+  'コメント数の集計',
+);
+
+replaceOne(
+  '<th>担当者</th><th>期限</th>',
+  '<th>担当者</th><th>期限</th><th className="issue-comments-column">コメント</th>',
+  'コメント列のヘッダー',
+);
+
+replaceOne(
+  "<td>{issue.dueDate || '—'}</td>",
+  `<td>{issue.dueDate || '—'}</td>
+                            <td className="issue-comments-column">
+                              <span
+                                className={\`issue-comment-count\${commentCounts.get(issue.id) ? ' has-comments' : ''}\`}
+                                aria-label={\`コメント \${commentCounts.get(issue.id) || 0} 件\`}
+                                title={\`コメント \${commentCounts.get(issue.id) || 0} 件\`}
+                              >
+                                <MessageSquare size={16} aria-hidden="true" />
+                                <span className="issue-comment-count-badge" aria-hidden="true">
+                                  {commentCounts.get(issue.id) || 0}
+                                </span>
+                              </span>
+                            </td>`,
+  'コメント数のセル',
+);
 
 const parsed = ts.createSourceFile(
   path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
@@ -98,16 +76,72 @@ if (parsed.parseDiagnostics.length) {
   throw new Error('構文エラーを検出したため変更していません。');
 }
 
+const cssPath = 'src/style.css';
+let css = readFileSync(cssPath, 'utf8');
+
+const start = '/* issue-comment-count:start */';
+const end = '/* issue-comment-count:end */';
+
+const block = `${start}
+.issue-comments-column {
+  width: 100px;
+  white-space: nowrap;
+}
+.issue-comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #777780;
+  vertical-align: middle;
+}
+.issue-comment-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid #44444b;
+  border-radius: 999px;
+  background: #2b2b30;
+  color: #9999a3;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.issue-comment-count.has-comments {
+  color: #7dd3fc;
+}
+.issue-comment-count.has-comments .issue-comment-count-badge {
+  border-color: #356582;
+  background: #203d50;
+  color: #bae6fd;
+}
+${end}`;
+
+const startIndex = css.indexOf(start);
+const endIndex = css.indexOf(end);
+
+if ((startIndex === -1) !== (endIndex === -1) ||
+    (startIndex !== -1 && endIndex < startIndex)) {
+  throw new Error('コメント数用 CSS の管理マーカーが不正です。');
+}
+
+css = startIndex === -1
+  ? css.trimEnd() + '\n\n' + block + '\n'
+  : css.slice(0, startIndex) + block + css.slice(endIndex + end.length);
+
 writeFileSync(path, source);
-console.log('Monaco に等幅フォントを指定し、折り返しを無効にしました。');
+writeFileSync(cssPath, css);
+console.log('課題リストにコメントアイコンと件数バッジを追加しました。');
 NODE
 
 npm run typecheck
 npm run build:mock
 
 git add .
-git commit -m 'Markdown表の整形を検証し等幅表示を明示'
+git commit -m '課題リストにコメント数のバッジを表示'
 SCRIPT
 
-chmod +x gemini-scripts/023-fix-markdown-table-alignment.sh
-zsh gemini-scripts/023-fix-markdown-table-alignment.sh
+chmod +x gemini-scripts/024-show-issue-comment-count.sh
+zsh gemini-scripts/024-show-issue-comment-count.sh

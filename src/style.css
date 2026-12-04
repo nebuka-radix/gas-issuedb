@@ -843,3 +843,40 @@ tbody tr:hover { background: #25252a; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* issue-comment-count:start */
+.issue-comments-column {
+  width: 100px;
+  white-space: nowrap;
+}
+.issue-comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #777780;
+  vertical-align: middle;
+}
+.issue-comment-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid #44444b;
+  border-radius: 999px;
+  background: #2b2b30;
+  color: #9999a3;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.issue-comment-count.has-comments {
+  color: #7dd3fc;
+}
+.issue-comment-count.has-comments .issue-comment-count-badge {
+  border-color: #356582;
+  background: #203d50;
+  color: #bae6fd;
+}
+/* issue-comment-count:end */
