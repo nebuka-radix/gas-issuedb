@@ -26,6 +26,15 @@ interface Props {
 const formatDate = (value: string) =>
   value ? new Date(value).toLocaleString('ja-JP') : '—';
 
+function getCommentAuthor(author: string, persons: Person[]) {
+  const normalized = author.trim().toLowerCase();
+  const person = normalized
+    ? persons.find(item => item.email.trim().toLowerCase() === normalized)
+    : undefined;
+
+  return person?.name.trim() || author.trim() || 'ユーザー';
+}
+
 export default function IssueEditorModal(props: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -157,9 +166,16 @@ export default function IssueEditorModal(props: Props) {
             <div className="space-y-4">
               {props.comments.map(item => (
                 <article key={item.id} className="comment">
-                  <div className="mb-2 flex flex-wrap gap-3 text-xs text-zinc-500">
-                    <span className="text-zinc-300">{item.author}</span>
-                    <time>{formatDate(item.createdAt)}</time>
+                  <div className="comment-header">
+                    <time dateTime={item.createdAt}>
+                      {formatDate(item.createdAt)}
+                    </time>
+                    <span>
+                      wrote by{' '}
+                      <span className="comment-author">
+                        {getCommentAuthor(item.author, props.persons)}
+                      </span>
+                    </span>
                   </div>
                   <p className="whitespace-pre-wrap break-words">{item.body}</p>
                 </article>

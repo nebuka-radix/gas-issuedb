@@ -753,3 +753,25 @@ tbody tr:hover { background: #25252a; }
   }
 }
 /* issue-column-resize:end */
+
+/* comment-author-header:start */
+.comment-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 3px;
+  margin-bottom: 10px;
+  color: #92929c;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.comment-header time {
+  font-variant-numeric: tabular-nums;
+}
+.comment-author {
+  color: #d4d4d8;
+  font-weight: 500;
+}
+/* comment-author-header:end */
