@@ -138,7 +138,7 @@ export default function App() {
         issues: [saved, ...current.issues.filter(item => item.id !== saved.id)] }));
       setDraft(saved);
       setDirty(false);
-      location.hash = `#/issues/${saved.id}`;
+      location.hash = '#/';
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }

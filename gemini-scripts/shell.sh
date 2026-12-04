@@ -1,47 +1,70 @@
+mkdir -p gemini-scripts
+
+cat > gemini-scripts/030-return-to-list-after-save.sh <<'SCRIPT'
 #!/bin/zsh
 set -euo pipefail
+
 cd "$(git rev-parse --show-toplevel)"
 
 node --input-type=module <<'NODE'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
-const patches = {"src/App.tsx": [["  async function load() {\n    setLoading(true);\n    setError('');\n    try { setData(await api.load()); }\n    catch (e) { setError(e instanceof Error ? e.message : String(e)); }\n    finally { setLoading(false); }\n  }", "  async function load(forceRefresh = false) {\n    const started = performance.now();\n    setLoading(true);\n    setError('');\n    try {\n      const loaded = await api.load(forceRefresh);\n      const received = performance.now();\n      setData(loaded);\n      console.info('[issuedb] bootstrap', {\n        apiMs: Math.round(received - started),\n        sinceNavigationMs: Math.round(received),\n        forceRefresh,\n        issues: loaded.issues.length,\n        comments: loaded.comments.length,\n      });\n    } catch (e) {\n      setError(e instanceof Error ? e.message : String(e));\n      console.info('[issuedb] bootstrap failed', { elapsedMs: Math.round(performance.now() - started) });\n    } finally { setLoading(false); }\n  }"], ["                    void load();", "                    void load(true);"]], "src/types.ts": [["  load(): Promise<Bootstrap>;", "  load(forceRefresh?: boolean): Promise<Bootstrap>;"]], "src/env.d.ts": [["getBootstrap(): void;", "getBootstrap(forceRefresh?: boolean): void;"]], "src/api.ts": [["if (method === 'getBootstrap') runner.getBootstrap();", "if (method === 'getBootstrap') runner.getBootstrap(args[0] === true);"], ["  load: () => call<Bootstrap>('getBootstrap'),", "  load: (forceRefresh = false) => call<Bootstrap>('getBootstrap', forceRefresh),"]], "gas/Code.js": [["  if (sheet.getLastRow() < 2) return [];\n  return sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length)", "  const lastRow = sheet.getLastRow();\n  if (lastRow < 2) return [];\n  return sheet.getRange(2, 1, lastRow - 1, headers.length)"], ["function write_(sheet, headers, row, rowNumber) {\n  const values", "function write_(sheet, headers, row, rowNumber) {\n  invalidateBootstrapCache_();\n  const values"], ["    comments.forEach(function(row) {\n      sheets.comments.deleteRow(row._row);", "    invalidateBootstrapCache_();\n    comments.forEach(function(row) {\n      sheets.comments.deleteRow(row._row);"]]};
-const changes = new Map();
-for (const [path, replacements] of Object.entries(patches)) {
-  let source = readFileSync(path, 'utf8');
-  for (const [before, after] of replacements) {
-    if (source.split(before).length - 1 !== 1) throw new Error(path + ': 変更対象が想定と異なります。変更していません: ' + before);
-    source = source.replace(before, () => after);
-  }
-  changes.set(path, source);
-}
-let gas = changes.get('gas/Code.js');
-if (gas.includes('function invalidateBootstrapCache_(')) throw new Error('キャッシュは適用済みです。');
-const tree = ts.createSourceFile('gas/Code.js', gas, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-const bootstrap = tree.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'getBootstrap');
-if (bootstrap.length !== 1) throw new Error('getBootstrapを一意に特定できません。');
-const node = bootstrap[0];
-gas = gas.slice(0, node.getStart(tree)) + "function getBootstrap(forceRefresh) {\n  const started = Date.now();\n  const metrics = { event: 'issuedb.bootstrap', cache: 'miss', lockMs: 0, readMs: 0 };\n  try {\n    return withLock_(function() {\n      metrics.lockMs = Date.now() - started;\n      if (getStorageBackend_() !== 'spreadsheet') {\n        throw new Error('Cloud SQL アダプターは未実装です。スプレッドシートへのフォールバックは行いません。');\n      }\n      const config = getConfig_();\n      const signature = JSON.stringify([\n        config.SPREADSHEET_ID, config.SPREADSHEET_ISSUE_SHEET,\n        config.SPREADSHEET_COMMENT_SHEET, config.SPREADSHEET_PERSON_SHEET,\n        ISSUE_HEADERS_, COMMENT_HEADERS_, PERSON_HEADERS_\n      ]);\n      const digest = Utilities.base64EncodeWebSafe(\n        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signature)\n      );\n      const revision = PropertiesService.getScriptProperties().getProperty('issuedb.bootstrap.revision') || '0';\n      const key = 'issuedb.bootstrap.v1:' + digest + ':' + revision;\n      let cache = null;\n      let payload = null;\n      try {\n        cache = CacheService.getUserCache();\n        if (forceRefresh !== true) {\n          const raw = cache.get(key);\n          if (raw) {\n            const parsed = JSON.parse(raw);\n            if ([parsed.issues, parsed.comments, parsed.persons].every(Array.isArray)) payload = parsed;\n          }\n        }\n      } catch (e) {\n        console.warn('[issuedb] キャッシュ読み込みをスキップしました。');\n      }\n      if (!payload) {\n        const readStarted = Date.now();\n        const sheets = sheets_();\n        payload = {\n          issues: rows_(sheets.issues, ISSUE_HEADERS_).map(clean_),\n          comments: rows_(sheets.comments, COMMENT_HEADERS_).map(clean_),\n          persons: rows_(sheets.persons, PERSON_HEADERS_).map(clean_)\n        };\n        metrics.readMs = Date.now() - readStarted;\n        metrics.cache = forceRefresh === true ? 'bypass' : 'miss';\n        try {\n          const raw = JSON.stringify(payload);\n          const bytes = Utilities.newBlob(raw).getBytes().length;\n          if (cache && bytes <= 90000) cache.put(key, raw, 30);\n          else metrics.cache = 'skip-size';\n        } catch (e) {\n          console.warn('[issuedb] キャッシュ保存をスキップしました。');\n        }\n      } else {\n        metrics.cache = 'hit';\n      }\n      const email = Session.getActiveUser().getEmail() || '';\n      const normalizedEmail = email.trim().toLowerCase();\n      const person = normalizedEmail ? payload.persons.find(function(item) {\n        return item.email.trim().toLowerCase() === normalizedEmail;\n      }) : null;\n      return Object.assign({}, payload, {\n        currentUser: { name: person && person.name.trim() ? person.name : '', email: email }\n      });\n    });\n  } finally {\n    metrics.totalMs = Date.now() - started;\n    console.log(JSON.stringify(metrics));\n  }\n}\n\nfunction invalidateBootstrapCache_() {\n  // Called under the existing script lock, before any mutation.\n  PropertiesService.getScriptProperties().setProperty(\n    'issuedb.bootstrap.revision', Utilities.getUuid()\n  );\n}" + gas.slice(node.end);
-changes.set('gas/Code.js', gas);
-for (const [path, text] of [["scripts/test-bootstrap-performance.mjs", "import assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport vm from 'node:vm';\nimport { createHash } from 'node:crypto';\nconst source = readFileSync('gas/Code.js', 'utf8');\nconst store = new Map();\nlet revision = '0', reads = 0, email = 'a@example.com', uuid = 0;\nconst context = vm.createContext({\n  console: { log() {}, warn() {} },\n  CacheService: { getUserCache: () => ({ get: key => store.get(key) || null, put: (key, value) => store.set(key, value) }) },\n  PropertiesService: { getScriptProperties: () => ({ getProperty: () => revision, setProperty: (_, value) => { revision = value; } }) },\n  Session: { getActiveUser: () => ({ getEmail: () => email }) },\n  Utilities: {\n    DigestAlgorithm: { SHA_256: 'sha256' },\n    computeDigest: (_, text) => createHash('sha256').update(text).digest(),\n    base64EncodeWebSafe: bytes => Buffer.from(bytes).toString('base64url'),\n    newBlob: text => ({ getBytes: () => Buffer.from(text) }),\n    getUuid: () => 'revision-' + (++uuid),\n  },\n  getConfig_: () => ({ STORAGE_BACKEND: 'spreadsheet', SPREADSHEET_ID: 'test' }),\n});\nvm.runInContext(source, context);\nconst originalRows = context.rows_;\nlet lastRowCalls = 0;\nconst sheet = { getLastRow: () => { lastRowCalls++; return 2; }, getRange: () => ({ getValues: () => [['a']] }) };\nassert.equal(originalRows(sheet, ['id']).length, 1);\nassert.equal(lastRowCalls, 1);\ncontext.withLock_ = fn => fn();\ncontext.sheets_ = () => { reads++; return { issues: 'issues', comments: 'comments', persons: 'persons' }; };\ncontext.rows_ = kind => kind === 'persons' ? [{ id: 'p', name: '担当者', email: 'a@example.com' }] : [];\nassert.equal(context.getBootstrap().currentUser.name, '担当者');\nassert.equal(reads, 1);\nemail = 'b@example.com';\nassert.equal(context.getBootstrap().currentUser.email, email);\nassert.equal(context.getBootstrap().currentUser.name, '');\nassert.equal(reads, 1);\ncontext.invalidateBootstrapCache_();\ncontext.getBootstrap();\nassert.equal(reads, 2);\ncontext.getBootstrap(true);\nassert.equal(reads, 3);\nfor (const key of store.keys()) store.set(key, 'invalid-json');\ncontext.getBootstrap();\nassert.equal(reads, 4);\ncontext.getStorageBackend_ = () => 'cloudsql';\nassert.throws(() => context.getBootstrap(), /Cloud SQL/);\nconsole.log('キャッシュヒット・更新無効化・強制取得・ユーザー情報非共有・破損時再取得・Cloud SQLガード・重複呼び出し削減を確認しました。');\n"], ["scripts/report-build-size.mjs", "import { readFileSync, readdirSync, statSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { gzipSync } from 'node:zlib';\nfunction files(dir) {\n  return readdirSync(dir).flatMap(name => {\n    const path = join(dir, name);\n    return statSync(path).isDirectory() ? files(path) : [path];\n  });\n}\nconst html = readFileSync('dist/index.html');\nconsole.log('[issuedb] ビルドサイズ', {\n  htmlBytes: html.length,\n  gzipReferenceBytes: gzipSync(html).length,\n  note: 'gzip値は比較用です。GASの実転送量を保証しません。',\n});\nconst extra = files('dist').filter(path => /\\.(m?js|css)$/.test(path) && !/\\/(Code|Config)\\.js$/.test(path));\nif (extra.length) throw new Error('単一HTMLに含まれないJS/CSSがあります: ' + extra.join(', '));\n"]]) {
-  if (existsSync(path)) throw new Error('既存ファイルを保護して停止します: ' + path);
-  changes.set(path, text);
-}
-for (const [path, source] of changes) {
-  const parsed = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true,
-    path.endsWith('.tsx') ? ts.ScriptKind.TSX : path.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
-  if (parsed.parseDiagnostics.length) throw new Error(path + ': 構文エラーを検出したため変更していません。');
-}
-for (const [path, source] of changes) writeFileSync(path, source);
 
+const path = 'src/App.tsx';
+const source = readFileSync(path, 'utf8');
+
+const parsed = ts.createSourceFile(
+  path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
+);
+
+const targets = [];
+function visit(node) {
+  if (ts.isFunctionDeclaration(node) && node.name?.text === 'save') {
+    targets.push(node);
+  }
+  ts.forEachChild(node, visit);
+}
+visit(parsed);
+
+if (targets.length !== 1) {
+  throw new Error('保存処理を一意に特定できません。変更していません。');
+}
+
+const save = targets[0];
+const start = save.getStart(parsed);
+const body = source.slice(start, save.end);
+
+const before = 'location.hash = `#/issues/${saved.id}`;';
+const after = "location.hash = '#/';";
+
+if (body.split(before).length - 1 !== 1) {
+  throw new Error(
+    '保存後の遷移処理が想定と異なります。適用済みか確認してください。変更していません。',
+  );
+}
+
+const updated = body.replace(before, () => after);
+const candidate =
+  source.slice(0, start) + updated + source.slice(save.end);
+
+const checked = ts.createSourceFile(
+  path, candidate, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
+);
+
+if (checked.parseDiagnostics.length) {
+  throw new Error('構文エラーを検出したため変更していません。');
+}
+
+writeFileSync(path, candidate);
+console.log('保存成功後に課題リストへ戻るように変更しました。');
 NODE
 
-node scripts/test-bootstrap-performance.mjs
-node scripts/test-issue-presets.cjs
 npm run typecheck
 npm run build:mock
-node scripts/report-build-size.mjs
 git diff --check
 
 git add .
-git commit -m '初期読込の計測とGASキャッシュを追加しシート取得を削減'
+git commit -m '課題保存後にメイン画面へ戻るよう変更'
+SCRIPT
+
+zsh gemini-scripts/030-return-to-list-after-save.sh
