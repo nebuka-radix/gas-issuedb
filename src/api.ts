@@ -42,7 +42,13 @@ function read(): Bootstrap {
 const mock: Repository = {
   async load() {
     await pause();
-    return read();
+    return {
+      ...read(),
+      currentUser: {
+        name: 'ローカルユーザー（モック）',
+        email: '',
+      },
+    };
   },
   async save(issue) {
     await pause();

@@ -29,7 +29,13 @@ export interface Person {
   email: string;
 }
 
+export interface CurrentUser {
+  name: string;
+  email: string;
+}
+
 export interface Bootstrap {
+  currentUser?: CurrentUser;
   issues: Issue[];
   comments: Comment[];
   persons: Person[];

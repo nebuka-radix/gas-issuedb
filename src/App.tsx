@@ -1,3 +1,4 @@
+import StatusBar from './StatusBar';
 import IssueEditorModal from './IssueEditorModal';
 import SidebarResizer from './SidebarResizer';
 import { useEffect, useState } from 'react';
@@ -384,14 +385,13 @@ export default function App() {
         </main>
       </div>
 
-      <footer className="statusbar">
-        <span className="flex items-center gap-1"><GitBranch size={13} /> {__PROJECT__}</span>
-        <span className="flex items-center gap-1"><Check size={13} />
-          {busy ? '保存中' : loading ? '読み込み中' : dirty ? '未保存' : '準備完了'}
-        </span>
-        <span className="ml-auto">{__MOCK__ ? 'モック / localStorage' : 'Google Apps Script'}</span>
-        <span>UTF-8</span>
-      </footer>
+      <StatusBar
+        user={data.currentUser}
+        loading={loading}
+        busy={busy}
+        dirty={dirty}
+        error={Boolean(error)}
+      />
     </div>
   );
 }

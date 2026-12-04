@@ -89,10 +89,20 @@ function write_(sheet, headers, row, rowNumber) {
 function getBootstrap() {
   return withLock_(function() {
     const sheets = sheets_();
+    const persons = rows_(sheets.persons, PERSON_HEADERS_).map(clean_);
+    const email = Session.getActiveUser().getEmail() || '';
+    const person = email ? persons.find(function(item) {
+      return item.email.trim().toLowerCase() === email.toLowerCase();
+    }) : null;
+
     return {
+      currentUser: {
+        name: person && person.name.trim() ? person.name : '',
+        email: email
+      },
       issues: rows_(sheets.issues, ISSUE_HEADERS_).map(clean_),
       comments: rows_(sheets.comments, COMMENT_HEADERS_).map(clean_),
-      persons: rows_(sheets.persons, PERSON_HEADERS_).map(clean_)
+      persons: persons
     };
   });
 }
