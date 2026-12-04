@@ -43,7 +43,7 @@ export interface Bootstrap {
 }
 
 export interface Repository {
-  load(): Promise<Bootstrap>;
+  load(forceRefresh?: boolean): Promise<Bootstrap>;
   save(issue: Issue): Promise<Issue>;
   remove(id: string, updatedAt: string): Promise<void>;
   comment(issueId: string, body: string): Promise<Comment>;

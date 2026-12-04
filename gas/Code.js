@@ -48,8 +48,9 @@ function sheets_() {
 }
 
 function rows_(sheet, headers) {
-  if (sheet.getLastRow() < 2) return [];
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length)
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  return sheet.getRange(2, 1, lastRow - 1, headers.length)
     .getValues()
     .map(function(values, index) {
       const result = { _row: index + 2 };
@@ -86,6 +87,7 @@ function cell_(value) {
 }
 
 function write_(sheet, headers, row, rowNumber) {
+  invalidateBootstrapCache_();
   const values = headers.map(function(key) { return cell_(row[key]); });
   sheet.getRange(rowNumber || sheet.getLastRow() + 1, 1, 1, headers.length)
     .setNumberFormat('@')
@@ -93,25 +95,81 @@ function write_(sheet, headers, row, rowNumber) {
   SpreadsheetApp.flush();
 }
 
-function getBootstrap() {
-  return withLock_(function() {
-    const sheets = sheets_();
-    const persons = rows_(sheets.persons, PERSON_HEADERS_).map(clean_);
-    const email = Session.getActiveUser().getEmail() || '';
-    const person = email ? persons.find(function(item) {
-      return item.email.trim().toLowerCase() === email.toLowerCase();
-    }) : null;
+function getBootstrap(forceRefresh) {
+  const started = Date.now();
+  const metrics = { event: 'issuedb.bootstrap', cache: 'miss', lockMs: 0, readMs: 0 };
+  try {
+    return withLock_(function() {
+      metrics.lockMs = Date.now() - started;
+      if (getStorageBackend_() !== 'spreadsheet') {
+        throw new Error('Cloud SQL アダプターは未実装です。スプレッドシートへのフォールバックは行いません。');
+      }
+      const config = getConfig_();
+      const signature = JSON.stringify([
+        config.SPREADSHEET_ID, config.SPREADSHEET_ISSUE_SHEET,
+        config.SPREADSHEET_COMMENT_SHEET, config.SPREADSHEET_PERSON_SHEET,
+        ISSUE_HEADERS_, COMMENT_HEADERS_, PERSON_HEADERS_
+      ]);
+      const digest = Utilities.base64EncodeWebSafe(
+        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signature)
+      );
+      const revision = PropertiesService.getScriptProperties().getProperty('issuedb.bootstrap.revision') || '0';
+      const key = 'issuedb.bootstrap.v1:' + digest + ':' + revision;
+      let cache = null;
+      let payload = null;
+      try {
+        cache = CacheService.getUserCache();
+        if (forceRefresh !== true) {
+          const raw = cache.get(key);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if ([parsed.issues, parsed.comments, parsed.persons].every(Array.isArray)) payload = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('[issuedb] キャッシュ読み込みをスキップしました。');
+      }
+      if (!payload) {
+        const readStarted = Date.now();
+        const sheets = sheets_();
+        payload = {
+          issues: rows_(sheets.issues, ISSUE_HEADERS_).map(clean_),
+          comments: rows_(sheets.comments, COMMENT_HEADERS_).map(clean_),
+          persons: rows_(sheets.persons, PERSON_HEADERS_).map(clean_)
+        };
+        metrics.readMs = Date.now() - readStarted;
+        metrics.cache = forceRefresh === true ? 'bypass' : 'miss';
+        try {
+          const raw = JSON.stringify(payload);
+          const bytes = Utilities.newBlob(raw).getBytes().length;
+          if (cache && bytes <= 90000) cache.put(key, raw, 30);
+          else metrics.cache = 'skip-size';
+        } catch (e) {
+          console.warn('[issuedb] キャッシュ保存をスキップしました。');
+        }
+      } else {
+        metrics.cache = 'hit';
+      }
+      const email = Session.getActiveUser().getEmail() || '';
+      const normalizedEmail = email.trim().toLowerCase();
+      const person = normalizedEmail ? payload.persons.find(function(item) {
+        return item.email.trim().toLowerCase() === normalizedEmail;
+      }) : null;
+      return Object.assign({}, payload, {
+        currentUser: { name: person && person.name.trim() ? person.name : '', email: email }
+      });
+    });
+  } finally {
+    metrics.totalMs = Date.now() - started;
+    console.log(JSON.stringify(metrics));
+  }
+}
 
-    return {
-      currentUser: {
-        name: person && person.name.trim() ? person.name : '',
-        email: email
-      },
-      issues: rows_(sheets.issues, ISSUE_HEADERS_).map(clean_),
-      comments: rows_(sheets.comments, COMMENT_HEADERS_).map(clean_),
-      persons: persons
-    };
-  });
+function invalidateBootstrapCache_() {
+  // Called under the existing script lock, before any mutation.
+  PropertiesService.getScriptProperties().setProperty(
+    'issuedb.bootstrap.revision', Utilities.getUuid()
+  );
 }
 
 function saveIssue(input) {
@@ -202,6 +260,7 @@ function deleteIssue(id, updatedAt) {
       .filter(function(row) { return row.issueId === id; })
       .sort(function(a, b) { return b._row - a._row; });
 
+    invalidateBootstrapCache_();
     comments.forEach(function(row) {
       sheets.comments.deleteRow(row._row);
     });

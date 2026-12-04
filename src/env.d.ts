@@ -6,7 +6,7 @@ declare const __MOCK__: boolean;
 interface GasRunner {
   withSuccessHandler(callback: (value: unknown) => void): GasRunner;
   withFailureHandler(callback: (error: { message?: string }) => void): GasRunner;
-  getBootstrap(): void;
+  getBootstrap(forceRefresh?: boolean): void;
   saveIssue(issue: unknown): void;
   deleteIssue(id: string, updatedAt: string): void;
   addComment(issueId: string, body: string): void;

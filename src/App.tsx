@@ -63,12 +63,25 @@ export default function App() {
   }, [issuePreset, presetStorageKey]);
 
 
-  async function load() {
+  async function load(forceRefresh = false) {
+    const started = performance.now();
     setLoading(true);
     setError('');
-    try { setData(await api.load()); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setLoading(false); }
+    try {
+      const loaded = await api.load(forceRefresh);
+      const received = performance.now();
+      setData(loaded);
+      console.info('[issuedb] bootstrap', {
+        apiMs: Math.round(received - started),
+        sinceNavigationMs: Math.round(received),
+        forceRefresh,
+        issues: loaded.issues.length,
+        comments: loaded.comments.length,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      console.info('[issuedb] bootstrap failed', { elapsedMs: Math.round(performance.now() - started) });
+    } finally { setLoading(false); }
   }
 
   useEffect(() => { void load(); }, []);
@@ -258,7 +271,7 @@ export default function App() {
                     if (dirty && !confirm('未保存の変更を破棄してリロードしますか？')) return;
                     setDirty(false);
                     location.hash = '#/';
-                    void load();
+                    void load(true);
                   }}
                 >
                   <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />

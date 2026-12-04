@@ -105,7 +105,7 @@ function call<T>(
     const runner = run
       .withSuccessHandler(value => resolve(value as T))
       .withFailureHandler(error => reject(new Error(error.message || '通信に失敗しました。')));
-    if (method === 'getBootstrap') runner.getBootstrap();
+    if (method === 'getBootstrap') runner.getBootstrap(args[0] === true);
     else if (method === 'saveIssue') runner.saveIssue(args[0]);
     else if (method === 'addComment') runner.addComment(String(args[0]), String(args[1]));
     else runner.deleteIssue(String(args[0]), String(args[1]));
@@ -113,7 +113,7 @@ function call<T>(
 }
 
 export const api: Repository = __MOCK__ ? mock : {
-  load: () => call<Bootstrap>('getBootstrap'),
+  load: (forceRefresh = false) => call<Bootstrap>('getBootstrap', forceRefresh),
   save: issue => call<Issue>('saveIssue', issue),
   remove: (id, updatedAt) => call<void>('deleteIssue', id, updatedAt),
   comment: (id, body) => call<Comment>('addComment', id, body),
