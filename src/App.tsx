@@ -348,13 +348,6 @@ export default function App() {
                   initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
                   {!editor ? <>
-                    <div className="page-heading">
-                      <div><p className="eyebrow">ISSUE TRACKER</p>
-                        <h1>課題リスト</h1>
-                        <p className="text-sm text-zinc-500">チームの課題と進捗をひとつの場所に。</p>
-                      </div>
-                      
-                    </div>
 
                     
 
