@@ -40,7 +40,12 @@ export default function MarkdownContentEditor({
       theme: 'vs-dark',
       ariaLabel: '内容（Markdown）',
       automaticLayout: true,
-      wordWrap: 'on',
+      // markdown-table-alignment:v1
+      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+      fontLigatures: false,
+      fontWeight: 'normal',
+      letterSpacing: 0,
+      wordWrap: 'off',
       wrappingIndent: 'same',
       minimap: { enabled: false },
       fontSize: 13,
