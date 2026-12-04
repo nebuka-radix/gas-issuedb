@@ -1,147 +1,40 @@
-mkdir -p gemini-scripts
-
-cat > gemini-scripts/024-show-issue-comment-count.sh <<'SCRIPT'
 #!/bin/zsh
 set -euo pipefail
-
 cd "$(git rev-parse --show-toplevel)"
 
 node --input-type=module <<'NODE'
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import ts from 'typescript';
-
 const path = 'src/App.tsx';
 let source = readFileSync(path, 'utf8');
-
-if (source.includes('const commentCounts =')) {
-  throw new Error('コメント数の表示は適用済みです。');
+if (source.includes("import IssueSortPanel from './IssueSortPanel';")) throw new Error('適用済みです。');
+const replacements = [["  const [comment, setComment] = useState('');", "  const [comment, setComment] = useState('');\n  const sortStorageKey = `gas-issuedb:issue-sort:v1:${__PROJECT__}`;\n  const [sortStorageError, setSortStorageError] = useState('');\n  const [sortRules, setSortRules] = useState<SortRule[]>(() => {\n    try {\n      return normalizeSortRules(JSON.parse(localStorage.getItem(sortStorageKey) || '[]'));\n    } catch { return []; }\n  });\n\n  useEffect(() => {\n    try {\n      localStorage.setItem(sortStorageKey, JSON.stringify(sortRules));\n      setSortStorageError('');\n    } catch {\n      setSortStorageError('並び替え設定を保存できません。この画面内では引き続き利用できます。');\n    }\n  }, [sortRules, sortStorageKey]);\n"], ["  const comments = data.comments.filter", "  const sortedIssues = sortIssues(filtered, sortRules, data.persons, commentCounts);\n  const comments = data.comments.filter"], ["{filtered.map(issue => (", "{sortedIssues.map(issue => ("], ["                    <div className=\"table-scroll\">", "                    <IssueSortPanel\n                      rules={sortRules}\n                      onChange={next => setSortRules(normalizeSortRules(next))}\n                      storageError={sortStorageError}\n                    />\n                    <div className=\"table-scroll\">"]];
+for (const [before, after] of replacements) {
+  if (source.split(before).length - 1 !== 1) throw new Error('対象コードが想定と異なります。変更を停止します: ' + before);
+  source = source.replace(before, () => after);
 }
-
-function replaceOne(target, replacement, label) {
-  const count = source.split(target).length - 1;
-  if (count !== 1) {
-    throw new Error(
-      `${label}: 対象が ${count} 件のため停止しました。ファイルは変更していません。`,
-    );
-  }
-  source = source.replace(target, () => replacement);
-}
-
-replaceOne(
-  '  const filtered = data.issues.filter(issue =>',
-  `  const commentCounts = new Map<string, number>();
-  for (const item of data.comments) {
-    commentCounts.set(
-      item.issueId,
-      (commentCounts.get(item.issueId) || 0) + 1,
-    );
-  }
-
-  const filtered = data.issues.filter(issue =>`,
-  'コメント数の集計',
-);
-
-replaceOne(
-  '<th>担当者</th><th>期限</th>',
-  '<th>担当者</th><th>期限</th><th className="issue-comments-column">コメント</th>',
-  'コメント列のヘッダー',
-);
-
-replaceOne(
-  "<td>{issue.dueDate || '—'}</td>",
-  `<td>{issue.dueDate || '—'}</td>
-                            <td className="issue-comments-column">
-                              <span
-                                className={\`issue-comment-count\${commentCounts.get(issue.id) ? ' has-comments' : ''}\`}
-                                aria-label={\`コメント \${commentCounts.get(issue.id) || 0} 件\`}
-                                title={\`コメント \${commentCounts.get(issue.id) || 0} 件\`}
-                              >
-                                <MessageSquare size={16} aria-hidden="true" />
-                                <span className="issue-comment-count-badge" aria-hidden="true">
-                                  {commentCounts.get(issue.id) || 0}
-                                </span>
-                              </span>
-                            </td>`,
-  'コメント数のセル',
-);
-
-const parsed = ts.createSourceFile(
-  path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
-);
-
-if (parsed.parseDiagnostics.length) {
-  for (const diagnostic of parsed.parseDiagnostics) {
-    console.error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-  }
-  throw new Error('構文エラーを検出したため変更していません。');
-}
-
+source = "import IssueSortPanel from './IssueSortPanel';\nimport { normalizeSortRules, sortIssues } from './issueSort';\nimport type { SortRule } from './issueSort';\n" + source;
+const files = new Map([["src/issueSort.ts", "import { priorities, statuses } from './types';\nimport type { Issue, Person } from './types';\n\nexport const sortFields = [\n  { value: 'dueDate', label: '期限' },\n  { value: 'priority', label: '優先度' },\n  { value: 'status', label: 'ステータス' },\n  { value: 'title', label: 'タイトル' },\n  { value: 'assigneeId', label: '担当者' },\n  { value: 'commentCount', label: 'コメント数' },\n  { value: 'createdAt', label: '作成日時' },\n  { value: 'updatedAt', label: '更新日時' },\n] as const;\nexport type SortField = typeof sortFields[number]['value'];\nexport interface SortRule { field: SortField; direction: 'asc' | 'desc' }\nconst collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });\n\nexport function normalizeSortRules(input: unknown): SortRule[] {\n  if (!Array.isArray(input)) return [];\n  const result: SortRule[] = [];\n  for (const value of input) {\n    if (!value || typeof value !== 'object') continue;\n    const rule = value as Record<string, unknown>;\n    if (!sortFields.some(item => item.value === rule.field) ||\n        !['asc', 'desc'].includes(String(rule.direction)) ||\n        result.some(item => item.field === rule.field)) continue;\n    result.push({ field: rule.field as SortField, direction: rule.direction as SortRule['direction'] });\n  }\n  return result;\n}\n\nexport function sortIssues(\n  issues: readonly Issue[], rules: readonly SortRule[],\n  persons: readonly Person[], counts: ReadonlyMap<string, number>,\n): Issue[] {\n  if (!rules.length) return [...issues];\n  const names = new Map(persons.map(person => [person.id, person.name]));\n  function value(issue: Issue, field: SortField): string | number | null {\n    switch (field) {\n      case 'commentCount': return counts.get(issue.id) ?? 0;\n      case 'priority': {\n        const rank = priorities.indexOf(issue.priority);\n        return rank < 0 ? null : rank;\n      }\n      case 'status': {\n        const rank = statuses.indexOf(issue.status);\n        return rank < 0 ? null : rank;\n      }\n      case 'assigneeId': return names.get(issue.assigneeId)?.trim() || null;\n      case 'createdAt':\n      case 'updatedAt': {\n        const time = Date.parse(issue[field]);\n        return Number.isFinite(time) ? time : null;\n      }\n      default: return issue[field]?.trim() || null;\n    }\n  }\n  return [...issues].sort((a, b) => {\n    for (const rule of rules) {\n      const left = value(a, rule.field);\n      const right = value(b, rule.field);\n      if (left === null && right === null) continue;\n      if (left === null) return 1;\n      if (right === null) return -1;\n      const compared = typeof left === 'number' && typeof right === 'number'\n        ? left - right : collator.compare(String(left), String(right));\n      if (compared) return rule.direction === 'asc' ? compared : -compared;\n    }\n    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;\n  });\n}\n"], ["src/IssueSortPanel.tsx", "import { useId, useState } from 'react';\nimport { ArrowDown, ArrowUp, ArrowUpDown, Plus, X } from 'lucide-react';\nimport { sortFields } from './issueSort';\nimport type { SortField, SortRule } from './issueSort';\n\ninterface Props {\n  rules: SortRule[];\n  onChange(rules: SortRule[]): void;\n  storageError: string;\n}\n\nexport default function IssueSortPanel({ rules, onChange, storageError }: Props) {\n  const [open, setOpen] = useState(false);\n  const panelId = useId();\n  function change(index: number, patch: Partial<SortRule>) {\n    onChange(rules.map((rule, i) => i === index ? { ...rule, ...patch } : rule));\n  }\n  function move(index: number, offset: number) {\n    const next = [...rules];\n    const target = index + offset;\n    if (target < 0 || target >= next.length) return;\n    [next[index], next[target]] = [next[target], next[index]];\n    onChange(next);\n  }\n  const summary = rules.map((rule, index) =>\n    `${index + 1}. ${sortFields.find(item => item.value === rule.field)?.label} ${rule.direction === 'asc' ? '昇順' : '降順'}`,\n  ).join(' → ');\n\n  return (\n    <section className=\"issue-sort\" aria-label=\"課題の並び替え\">\n      <div className=\"issue-sort-toolbar\">\n        <button type=\"button\" className=\"secondary\" aria-expanded={open}\n          aria-controls={panelId} onClick={() => setOpen(current => !current)}>\n          <ArrowUpDown size={16} aria-hidden=\"true\" />\n          並び替え{rules.length ? ` (${rules.length})` : ''}\n        </button>\n        <span className=\"issue-sort-summary\">{summary || '元の一覧順'}</span>\n      </div>\n      <div id={panelId} hidden={!open} className=\"issue-sort-panel\">\n        <p className=\"issue-sort-help\">上から順に比較します。未設定値は常に末尾です。</p>\n        {!rules.length && <p className=\"issue-sort-help\">条件は未指定です。「条件を追加」から設定してください。</p>}\n        <ol className=\"issue-sort-rules\">\n          {rules.map((rule, index) => (\n            <li key={rule.field} className=\"issue-sort-row\">\n              <span className=\"issue-sort-index\">{index + 1}</span>\n              <select aria-label={`第${index + 1}条件の項目`} value={rule.field}\n                onChange={event => change(index, { field: event.target.value as SortField })}>\n                {sortFields.map(field => (\n                  <option key={field.value} value={field.value}\n                    disabled={rules.some((other, i) => i !== index && other.field === field.value)}>\n                    {field.label}\n                  </option>\n                ))}\n              </select>\n              <select aria-label={`第${index + 1}条件の順序`} value={rule.direction}\n                onChange={event => change(index, { direction: event.target.value as SortRule['direction'] })}>\n                <option value=\"asc\">昇順</option><option value=\"desc\">降順</option>\n              </select>\n              <div className=\"issue-sort-actions\">\n                <button type=\"button\" className=\"secondary\" disabled={index === 0}\n                  aria-label={`第${index + 1}条件を上へ`} onClick={() => move(index, -1)}>\n                  <ArrowUp size={15} aria-hidden=\"true\" />\n                </button>\n                <button type=\"button\" className=\"secondary\" disabled={index === rules.length - 1}\n                  aria-label={`第${index + 1}条件を下へ`} onClick={() => move(index, 1)}>\n                  <ArrowDown size={15} aria-hidden=\"true\" />\n                </button>\n                <button type=\"button\" className=\"secondary\" aria-label={`第${index + 1}条件を削除`}\n                  onClick={() => onChange(rules.filter((_, i) => i !== index))}>\n                  <X size={15} aria-hidden=\"true\" />\n                </button>\n              </div>\n            </li>\n          ))}\n        </ol>\n        <div className=\"issue-sort-bottom\">\n          <button type=\"button\" className=\"secondary\" disabled={rules.length >= sortFields.length}\n            onClick={() => {\n              const field = sortFields.find(item => !rules.some(rule => rule.field === item.value));\n              if (field) onChange([...rules, { field: field.value, direction: 'asc' }]);\n            }}><Plus size={15} aria-hidden=\"true\" />条件を追加</button>\n          <button type=\"button\" className=\"secondary\" disabled={!rules.length}\n            onClick={() => onChange([])}>リセット</button>\n        </div>\n        <p className=\"issue-sort-help\">優先度の昇順：低 → 中 → 高。ステータスの昇順：未着手 → 進行中 → 保留 → 完了。</p>\n      </div>\n      {storageError && <p className=\"issue-sort-storage-error\" role=\"status\">{storageError}</p>}\n    </section>\n  );\n}\n"], ["scripts/test-issue-sort.cjs", "const assert = require('node:assert/strict');\nconst fs = require('node:fs');\nconst ts = require('typescript');\nrequire.extensions['.ts'] = (module, filename) => {\n  const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {\n    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },\n    fileName: filename,\n  });\n  module._compile(outputText, filename);\n};\nconst { sortIssues, normalizeSortRules } = require('../src/issueSort.ts');\nconst issue = (id, patch = {}) => ({\n  id, title: id, description: '', status: '未着手', priority: '中',\n  assigneeId: '', dueDate: '', createdAt: '', updatedAt: '', ...patch,\n});\nconst ids = items => items.map(item => item.id);\nconst counts = new Map([['a', 2], ['b', 12], ['c', 1]]);\nconst input = [\n  issue('c'),\n  issue('a', { dueDate: '2026-12-06' }),\n  issue('b', { dueDate: '2026-12-06' }),\n];\nconst original = JSON.stringify(input);\nconst rules = [{ field: 'dueDate', direction: 'asc' }, { field: 'commentCount', direction: 'desc' }];\nassert.deepEqual(ids(sortIssues(input, rules, [], counts)), ['b', 'a', 'c']);\nassert.deepEqual(ids(sortIssues(input, [{ field: 'dueDate', direction: 'desc' }], [], counts)), ['a', 'b', 'c']);\nassert.equal(JSON.stringify(input), original);\nassert.deepEqual(ids(sortIssues(input, [], [], counts)), ['c', 'a', 'b']);\nassert.deepEqual(ids(sortIssues([issue('b'), issue('a')], [{ field: 'commentCount', direction: 'asc' }], [], new Map())), ['a', 'b']);\nassert.deepEqual(ids(sortIssues([issue('a', { priority: '低' }), issue('b', { priority: '高' })], [{ field: 'priority', direction: 'desc' }], [], counts)), ['b', 'a']);\nassert.deepEqual(ids(sortIssues([issue('a', { assigneeId: 'p' }), issue('b')], [{ field: 'assigneeId', direction: 'desc' }], [{ id: 'p', name: '佐藤', email: '' }], counts)), ['a', 'b']);\nassert.deepEqual(ids(sortIssues([issue('b', { title: '課題10' }), issue('a', { title: '課題2' })], [{ field: 'title', direction: 'asc' }], [], counts)), ['a', 'b']);\nassert.deepEqual(ids(sortIssues([issue('a', { createdAt: '2026-12-05T10:00:00+09:00' }), issue('b', { createdAt: '2026-12-05T02:00:00Z' }), issue('c', { createdAt: 'bad' })], [{ field: 'createdAt', direction: 'asc' }], [], counts)), ['a', 'b', 'c']);\nassert.deepEqual(normalizeSortRules([null, { field: 'bad', direction: 'asc' }, ...rules, rules[0], { field: 'title', direction: 'bad' }]), rules);\nassert.deepEqual(normalizeSortRules({}), []);\nconsole.log('複数条件・未設定値・数値・優先度・担当者・日時・元配列保持・保存値検証のテストに成功しました。');\n"]]);
+for (const path of files.keys()) if (existsSync(path)) throw new Error('既存ファイルを保護するため停止します: ' + path);
+files.set(path, source);
 const cssPath = 'src/style.css';
-let css = readFileSync(cssPath, 'utf8');
-
-const start = '/* issue-comment-count:start */';
-const end = '/* issue-comment-count:end */';
-
-const block = `${start}
-.issue-comments-column {
-  width: 100px;
-  white-space: nowrap;
+const css = readFileSync(cssPath, 'utf8');
+if (css.includes('/* multi-issue-sort:v1 */')) throw new Error('並び替え用スタイルは適用済みです。');
+files.set(cssPath, css.trimEnd() + '\n' + "\n/* multi-issue-sort:v1 */\n.issue-sort { margin: 0 0 20px; min-width: 0; }\n.issue-sort-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }\n.issue-sort-summary { color: #a1a1aa; font-size: 12px; overflow-wrap: anywhere; }\n.issue-sort-panel { margin-top: 12px; padding: 14px; border: 1px solid #45454b; border-radius: 5px; background: #252526; }\n.issue-sort-panel[hidden] { display: none; }\n.issue-sort-help { margin: 0 0 12px; color: #9999a3; font-size: 11px; line-height: 1.7; }\n.issue-sort-rules { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; list-style: none; }\n.issue-sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n.issue-sort-index { width: 20px; flex-shrink: 0; color: #7dd3fc; font-size: 12px; }\n.issue-sort-row > select { width: auto; max-width: 100%; min-width: 90px; font-size: 12px; }\n.issue-sort-actions, .issue-sort-bottom { display: flex; align-items: center; gap: 6px; }\n.issue-sort-actions button { padding: 7px; }\n.issue-sort-bottom { flex-wrap: wrap; margin: 14px 0; }\n.issue-sort-storage-error { margin-top: 8px; color: #f3d48c; font-size: 11px; }\n");
+for (const [file, text] of files) {
+  if (!/\.tsx?$/.test(file)) continue;
+  const parsed = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  if (parsed.parseDiagnostics.length) throw new Error(file + ': 構文エラーを検出しました。変更していません。');
 }
-.issue-comment-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #777780;
-  vertical-align: middle;
-}
-.issue-comment-count-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 23px;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid #44444b;
-  border-radius: 999px;
-  background: #2b2b30;
-  color: #9999a3;
-  font-size: 11px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.issue-comment-count.has-comments {
-  color: #7dd3fc;
-}
-.issue-comment-count.has-comments .issue-comment-count-badge {
-  border-color: #356582;
-  background: #203d50;
-  color: #bae6fd;
-}
-${end}`;
+mkdirSync('scripts', { recursive: true });
+for (const [file, text] of files) writeFileSync(file, text);
 
-const startIndex = css.indexOf(start);
-const endIndex = css.indexOf(end);
-
-if ((startIndex === -1) !== (endIndex === -1) ||
-    (startIndex !== -1 && endIndex < startIndex)) {
-  throw new Error('コメント数用 CSS の管理マーカーが不正です。');
-}
-
-css = startIndex === -1
-  ? css.trimEnd() + '\n\n' + block + '\n'
-  : css.slice(0, startIndex) + block + css.slice(endIndex + end.length);
-
-writeFileSync(path, source);
-writeFileSync(cssPath, css);
-console.log('課題リストにコメントアイコンと件数バッジを追加しました。');
 NODE
 
+node scripts/test-issue-sort.cjs
 npm run typecheck
 npm run build:mock
+git diff --check
 
 git add .
-git commit -m '課題リストにコメント数のバッジを表示'
-SCRIPT
-
-chmod +x gemini-scripts/024-show-issue-comment-count.sh
-zsh gemini-scripts/024-show-issue-comment-count.sh
+git commit -m '課題リストに複数条件の並び替えを追加'

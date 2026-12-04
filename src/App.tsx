@@ -1,3 +1,6 @@
+import IssueSortPanel from './IssueSortPanel';
+import { normalizeSortRules, sortIssues } from './issueSort';
+import type { SortRule } from './issueSort';
 import StatusBar from './StatusBar';
 import IssueEditorModal from './IssueEditorModal';
 import SidebarResizer from './SidebarResizer';
@@ -30,6 +33,23 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() => [...statuses]);
   const [comment, setComment] = useState('');
+  const sortStorageKey = `gas-issuedb:issue-sort:v1:${__PROJECT__}`;
+  const [sortStorageError, setSortStorageError] = useState('');
+  const [sortRules, setSortRules] = useState<SortRule[]>(() => {
+    try {
+      return normalizeSortRules(JSON.parse(localStorage.getItem(sortStorageKey) || '[]'));
+    } catch { return []; }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(sortStorageKey, JSON.stringify(sortRules));
+      setSortStorageError('');
+    } catch {
+      setSortStorageError('並び替え設定を保存できません。この画面内では引き続き利用できます。');
+    }
+  }, [sortRules, sortStorageKey]);
+
 
   async function load() {
     setLoading(true);
@@ -145,6 +165,7 @@ export default function App() {
     selectedStatuses.includes(issue.status) &&
     `${issue.title} ${issue.description}`.toLowerCase().includes(query.toLowerCase()),
   );
+  const sortedIssues = sortIssues(filtered, sortRules, data.persons, commentCounts);
   const comments = data.comments.filter(item => item.issueId === draft?.id);
   const completed = data.issues.filter(item => item.status === '完了').length;
 
@@ -337,13 +358,18 @@ export default function App() {
 
                     
 
+                    <IssueSortPanel
+                      rules={sortRules}
+                      onChange={next => setSortRules(normalizeSortRules(next))}
+                      storageError={sortStorageError}
+                    />
                     <div className="table-scroll">
                       <table>
                         <thead><tr>
                           <th>課題</th><th>ステータス</th><th>優先度</th>
                           <th>担当者</th><th>期限</th><th className="issue-comments-column">コメント</th>
                         </tr></thead>
-                        <tbody>{filtered.map(issue => (
+                        <tbody>{sortedIssues.map(issue => (
                           <tr key={issue.id}>
                             <td><button className="issue-link"
                               onClick={() => navigate(`#/issues/${issue.id}`)}>
