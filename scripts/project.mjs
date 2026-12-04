@@ -26,20 +26,75 @@ if (project) {
   config = parse(readFileSync(path));
 }
 
+const storageBackend = config.STORAGE_BACKEND?.trim() || 'spreadsheet';
+if (!['spreadsheet', 'cloudsql'].includes(storageBackend)) {
+  throw new Error('STORAGE_BACKEND は spreadsheet / cloudsql を指定してください。');
+}
+
+config = {
+  ...config,
+  STORAGE_BACKEND: storageBackend,
+  SPREADSHEET_ATTACHMENT_SHEET:
+    config.SPREADSHEET_ATTACHMENT_SHEET?.trim() || 'attachment',
+  CLOUD_SQL_PASSWORD_PROPERTY:
+    config.CLOUD_SQL_PASSWORD_PROPERTY?.trim() || 'CLOUD_SQL_PASSWORD',
+};
+
 const production = ['build', 'push'].includes(action);
 const fields = [
   'TITLE', 'SPREADSHEET_ID', 'SPREADSHEET_ISSUE_SHEET',
   'SPREADSHEET_COMMENT_SHEET', 'SPREADSHEET_PERSON_SHEET',
   'DATA_DIR_ID', 'GAS_SCRIPT_ID',
+  'STORAGE_BACKEND', 'SPREADSHEET_ATTACHMENT_SHEET',
+  'CLOUD_SQL_ENGINE', 'CLOUD_SQL_JDBC_URL',
+  'CLOUD_SQL_USER', 'CLOUD_SQL_PASSWORD_PROPERTY',
 ];
 
 if (production) {
-  const missing = fields.filter(key => !config[key]?.trim());
+  const commonFields = ['TITLE', 'DATA_DIR_ID', 'GAS_SCRIPT_ID'];
+  const spreadsheetFields = [
+    'SPREADSHEET_ID',
+    'SPREADSHEET_ISSUE_SHEET',
+    'SPREADSHEET_COMMENT_SHEET',
+    'SPREADSHEET_PERSON_SHEET',
+    'SPREADSHEET_ATTACHMENT_SHEET',
+  ];
+  const cloudFields = [
+    'CLOUD_SQL_ENGINE',
+    'CLOUD_SQL_JDBC_URL',
+    'CLOUD_SQL_USER',
+    'CLOUD_SQL_PASSWORD_PROPERTY',
+  ];
+  const requiredFields = [
+    ...commonFields,
+    ...(storageBackend === 'spreadsheet' ? spreadsheetFields : cloudFields),
+  ];
+  const missing = requiredFields.filter(key => !config[key]?.trim());
   if (missing.length) throw new Error(`必須設定が空です: ${missing.join(', ')}`);
   const sheets = fields.filter(key => key.startsWith('SPREADSHEET_') && key.endsWith('_SHEET'))
     .map(key => config[key]);
-  if (new Set(sheets).size !== sheets.length) {
-    throw new Error('ISSUE / COMMENT / PERSON のシート名は別々にしてください。');
+  if (storageBackend === 'spreadsheet' &&
+      new Set(sheets).size !== sheets.length) {
+    throw new Error('issue / comment / person / attachment のシート名は別々にしてください。');
+  }
+}
+
+if (production && storageBackend === 'cloudsql') {
+  if (!['postgresql', 'mysql'].includes(config.CLOUD_SQL_ENGINE)) {
+    throw new Error('CLOUD_SQL_ENGINE は postgresql / mysql を指定してください。');
+  }
+
+  const url = config.CLOUD_SQL_JDBC_URL;
+  const valid = config.CLOUD_SQL_ENGINE === 'postgresql'
+    ? url.startsWith('jdbc:postgresql://')
+    : url.startsWith('jdbc:mysql://') || url.startsWith('jdbc:google:mysql:');
+
+  if (!valid) {
+    throw new Error('CLOUD_SQL_ENGINE と JDBC URL の形式が一致しません。');
+  }
+
+  if (/password\s*=/i.test(url)) {
+    throw new Error('JDBC URL にパスワードを含めないでください。');
   }
 }
 

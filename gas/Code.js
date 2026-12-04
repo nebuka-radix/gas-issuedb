@@ -19,6 +19,13 @@ function withLock_(callback) {
 }
 
 function sheets_() {
+  const backend = getStorageBackend_();
+  if (backend !== 'spreadsheet') {
+    throw new Error(
+      'STORAGE_BACKEND=cloudsql が指定されていますが、Cloud SQL アダプターは未実装です。' +
+      'スプレッドシートへの読み書きは行いません。'
+    );
+  }
   const config = getConfig_();
   const book = SpreadsheetApp.openById(config.SPREADSHEET_ID);
   function open(name, headers) {
@@ -199,4 +206,12 @@ function deleteIssue(id, updatedAt) {
     SpreadsheetApp.flush();
     return { deleted: true };
   });
+}
+
+function getStorageBackend_() {
+  const backend = getConfig_().STORAGE_BACKEND || 'spreadsheet';
+  if (['spreadsheet', 'cloudsql'].indexOf(backend) < 0) {
+    throw new Error('STORAGE_BACKEND が不正です。');
+  }
+  return backend;
 }
