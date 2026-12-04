@@ -1,3 +1,4 @@
+import DueDatePicker from './DueDatePicker';
 import PillToggle from './PillToggle';
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -237,14 +238,11 @@ export default function IssueEditorModal(props: Props) {
                 ))}
               </select>
             </label>
-            <label className="field">
-              期限
-              <input
-                type="date"
-                value={draft.dueDate}
-                onChange={event => props.onChange({ dueDate: event.target.value })}
-              />
-            </label>
+            <DueDatePicker
+              value={draft.dueDate}
+              disabled={busy}
+              onChange={value => props.onChange({ dueDate: value })}
+            />
           </fieldset>
 
           <div className="issue-modal-metadata">

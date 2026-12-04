@@ -607,3 +607,54 @@ tbody tr:hover { background: #25252a; }
   color: var(--pill-text);
 }
 /* pill-selection-style:end */
+
+/* due-date-pills:v1 */
+.due-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.due-date-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+.due-date-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #a1a1aa;
+}
+.due-date-clear:hover:not(:disabled) {
+  border-color: #884747;
+  background: #482828;
+  color: #ffb6b6;
+}
+.due-date-clear:disabled {
+  opacity: .3;
+}
+.due-date-input-label {
+  margin-top: 2px;
+  font-size: 11px;
+}
+.due-date-input-label input {
+  width: 100%;
+  min-width: 0;
+}
+.due-date-value {
+  margin: 0;
+  color: #999;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.due-date-value.is-overdue {
+  color: #ffaaaa;
+}
