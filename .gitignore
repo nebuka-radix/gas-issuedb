@@ -1,3 +1,5 @@
+patch/shell.sh
+
 # Logs
 logs
 *.log
