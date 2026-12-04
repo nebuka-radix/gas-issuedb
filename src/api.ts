@@ -57,9 +57,13 @@ const mock: Repository = {
     if (existing && existing.updatedAt !== issue.updatedAt) {
       throw new Error('別の画面で更新されています。再読み込みしてください。');
     }
-    const saved: Issue = { ...issue, title: issue.title.trim(),
+    const savedAt = now();
+    const completedAt = issue.status === '完了'
+      ? existing?.status === '完了' ? existing.completedAt || '' : savedAt
+      : '';
+    const saved: Issue = { ...issue, completedAt, title: issue.title.trim(),
       id: issue.id || crypto.randomUUID(),
-      createdAt: existing?.createdAt || now(), updatedAt: now() };
+      createdAt: existing?.createdAt || savedAt, updatedAt: savedAt };
     data.issues = [saved, ...data.issues.filter(item => item.id !== saved.id)];
     localStorage.setItem(storageKey, JSON.stringify(data));
     return saved;

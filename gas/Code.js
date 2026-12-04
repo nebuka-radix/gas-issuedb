@@ -1,6 +1,6 @@
 const ISSUE_HEADERS_ = [
   'id', 'title', 'description', 'status', 'priority',
-  'assigneeId', 'dueDate', 'createdAt', 'updatedAt'
+  'assigneeId', 'dueDate', 'createdAt', 'updatedAt', 'completedAt'
 ];
 const COMMENT_HEADERS_ = ['id', 'issueId', 'body', 'author', 'createdAt'];
 const PERSON_HEADERS_ = ['id', 'name', 'email'];
@@ -156,7 +156,10 @@ function saveIssue(input) {
       assigneeId: assigneeId,
       dueDate: dueDate,
       createdAt: existing ? existing.createdAt : now,
-      updatedAt: now
+      updatedAt: now,
+      completedAt: input.status === '完了'
+        ? (existing && existing.status === '完了' ? existing.completedAt || '' : now)
+        : ''
     };
     write_(sheets.issues, ISSUE_HEADERS_, saved, existing && existing._row);
     return saved;

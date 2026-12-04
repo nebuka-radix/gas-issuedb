@@ -13,6 +13,7 @@ export interface Issue {
   dueDate: string;
   createdAt: string;
   updatedAt: string;
+  completedAt?: string;
 }
 
 export interface Comment {

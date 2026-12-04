@@ -34,3 +34,13 @@ assert.deepEqual(ids(sortIssues([issue('a', { createdAt: '2026-12-05T10:00:00+09
 assert.deepEqual(normalizeSortRules([null, { field: 'bad', direction: 'asc' }, ...rules, rules[0], { field: 'title', direction: 'bad' }]), rules);
 assert.deepEqual(normalizeSortRules({}), []);
 console.log('複数条件・未設定値・数値・優先度・担当者・日時・元配列保持・保存値検証のテストに成功しました。');
+
+const dated = [
+  issue('new', { status: '完了', completedAt: '2026-12-05T02:00:00Z' }),
+  issue('unknown', { status: '完了' }),
+  issue('old', { status: '完了', completedAt: '2026-12-04T02:00:00Z' }),
+  issue('open'),
+];
+assert.deepEqual(ids(sortIssues(dated, [{ field: 'completedAt', direction: 'asc' }], [], new Map())), ['old', 'new', 'open', 'unknown']);
+assert.deepEqual(ids(sortIssues(dated, [{ field: 'completedAt', direction: 'desc' }], [], new Map())), ['new', 'old', 'open', 'unknown']);
+console.log('完了日時の昇順・降順と、未設定値を末尾にするテストに成功しました。');

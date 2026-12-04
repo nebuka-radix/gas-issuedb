@@ -10,6 +10,7 @@ export const sortFields = [
   { value: 'commentCount', label: 'コメント数' },
   { value: 'createdAt', label: '作成日時' },
   { value: 'updatedAt', label: '更新日時' },
+  { value: 'completedAt', label: '完了日時' },
 ] as const;
 export type SortField = typeof sortFields[number]['value'];
 export interface SortRule { field: SortField; direction: 'asc' | 'desc' }
@@ -48,8 +49,9 @@ export function sortIssues(
       }
       case 'assigneeId': return names.get(issue.assigneeId)?.trim() || null;
       case 'createdAt':
-      case 'updatedAt': {
-        const time = Date.parse(issue[field]);
+      case 'updatedAt':
+      case 'completedAt': {
+        const time = Date.parse(issue[field] || '');
         return Number.isFinite(time) ? time : null;
       }
       default: return issue[field]?.trim() || null;
