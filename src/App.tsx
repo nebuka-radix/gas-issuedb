@@ -26,7 +26,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() => [...statuses]);
   const [comment, setComment] = useState('');
 
   async function load() {
@@ -109,7 +109,7 @@ export default function App() {
   }
 
   const filtered = data.issues.filter(issue =>
-    (!status || issue.status === status) &&
+    selectedStatuses.includes(issue.status) &&
     `${issue.title} ${issue.description}`.toLowerCase().includes(query.toLowerCase()),
   );
   const comments = data.comments.filter(item => item.issueId === draft?.id);
@@ -149,21 +149,125 @@ export default function App() {
         </nav>
 
         <aside className="sidebar">
-          <div className="sidebar-heading">EXPLORER</div>
-          <div className="px-4 py-3 text-xs text-zinc-400">ワークスペース</div>
-          <button className="sidebar-item" onClick={() => navigate('#/')}>
-            <ListTodo size={16} /> 課題リスト
-            <span className="ml-auto text-zinc-500">{data.issues.length}</span>
-          </button>
-          <div className="mt-8 px-4 text-xs text-zinc-500">進捗状況</div>
-          <div className="px-4 py-3 text-sm text-zinc-400">
-            {completed} / {data.issues.length} 件完了
-            <div className="mt-3 h-1 overflow-hidden rounded bg-zinc-700">
-              <div className="h-full bg-sky-500" style={{
-                width: `${data.issues.length ? completed / data.issues.length * 100 : 0}%`,
-              }} />
-            </div>
-          </div>
+          {/* dynamic-sidebar:v1 */}
+          {route === '#/issues/new' ? (
+            <>
+              <div className="sidebar-heading">NEW ISSUE</div>
+              <div className="sidebar-section">
+                <h2 className="sidebar-section-title">新しい課題</h2>
+                <p className="sidebar-description">
+                  タイトルや説明、担当者などを入力し、画面右上の保存ボタンで登録します。
+                </p>
+                <button
+                  type="button"
+                  className="secondary sidebar-action"
+                  disabled={busy}
+                  onClick={() => navigate('#/')}
+                >
+                  <ArrowLeft size={16} />
+                  エクスプローラに戻る
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="sidebar-heading">EXPLORER</div>
+
+              <div className="sidebar-section space-y-3">
+                <button
+                  type="button"
+                  className="primary sidebar-action"
+                  disabled={busy}
+                  onClick={() => navigate('#/issues/new')}
+                >
+                  <Plus size={16} />
+                  新規課題
+                </button>
+
+                <button
+                  type="button"
+                  className="secondary sidebar-action"
+                  disabled={loading || busy}
+                  onClick={() => {
+                    if (dirty && !confirm('未保存の変更を破棄してリロードしますか？')) return;
+                    setDirty(false);
+                    location.hash = '#/';
+                    void load();
+                  }}
+                >
+                  <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                  リロード
+                </button>
+              </div>
+
+              <div className="sidebar-section">
+                <label className="sidebar-filter-label" htmlFor="sidebar-search">
+                  課題を検索
+                </label>
+                <div className="searchbox sidebar-searchbox">
+                  <Search size={16} className="shrink-0" />
+                  <input
+                    id="sidebar-search"
+                    type="search"
+                    placeholder="検索..."
+                    value={query}
+                    onChange={event => setQuery(event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <fieldset className="sidebar-section sidebar-statuses">
+                <legend className="sidebar-filter-label">ステータス</legend>
+                {statuses.map(value => (
+                  <label key={value} className="sidebar-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={selectedStatuses.includes(value)}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        setSelectedStatuses(current => checked
+                          ? [...current, value]
+                          : current.filter(item => item !== value));
+                      }}
+                    />
+                    <span>{value}</span>
+                    <span className="sidebar-status-count">
+                      {data.issues.filter(issue => issue.status === value).length}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+
+              <div className="sidebar-section sidebar-summary">
+                <div className="flex items-center justify-between gap-2">
+                  <span>表示対象</span>
+                  <span>{filtered.length} / {data.issues.length} 件</span>
+                </div>
+                <div className="mt-4">
+                  完了 {completed} / {data.issues.length} 件
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded bg-zinc-700">
+                  <div
+                    className="h-full bg-sky-500"
+                    style={{
+                      width: `${data.issues.length ? completed / data.issues.length * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+                {editor && (
+                  <button
+                    type="button"
+                    className="secondary sidebar-action mt-4"
+                    disabled={busy}
+                    onClick={() => navigate('#/')}
+                  >
+                    <ListTodo size={16} />
+                    課題一覧を表示
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </aside>
         <SidebarResizer />
 
@@ -195,25 +299,10 @@ export default function App() {
                         <h1>課題リスト</h1>
                         <p className="text-sm text-zinc-500">チームの課題と進捗をひとつの場所に。</p>
                       </div>
-                      <button className="primary" onClick={() => navigate('#/issues/new')}>
-                        <Plus size={16} /> 新規課題
-                      </button>
+                      
                     </div>
 
-                    <div className="toolbar">
-                      <label className="searchbox">
-                        <Search size={16} />
-                        <input aria-label="課題を検索" placeholder="課題を検索..."
-                          value={query} onChange={e => setQuery(e.target.value)} />
-                      </label>
-                      <select aria-label="ステータスで絞り込み"
-                        value={status} onChange={e => setStatus(e.target.value)}>
-                        <option value="">すべてのステータス</option>
-                        {statuses.map(value => <option key={value}>{value}</option>)}
-                      </select>
-                      <button className="secondary" aria-label="再読み込み"
-                        onClick={() => void load()}><RefreshCw size={16} /></button>
-                    </div>
+                    
 
                     <div className="table-scroll">
                       <table>
