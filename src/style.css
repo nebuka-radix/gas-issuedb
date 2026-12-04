@@ -775,3 +775,71 @@ tbody tr:hover { background: #25252a; }
   font-weight: 500;
 }
 /* comment-author-header:end */
+
+/* monaco-markdown-content:v1 */
+.markdown-content-field {
+  min-width: 0;
+}
+.markdown-content-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  margin-bottom: 8px;
+  color: #aaa;
+  font-size: 12px;
+}
+.markdown-format-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #aaa;
+}
+.markdown-format-button:hover:not(:disabled) {
+  border-color: #475569;
+  background: #293744;
+  color: #7dd3fc;
+}
+.markdown-language-label {
+  margin-left: auto;
+  color: #777;
+  font-size: 10px;
+}
+.markdown-editor-frame {
+  position: relative;
+  height: clamp(300px, 48dvh, 720px);
+  min-height: 220px;
+  overflow: hidden;
+  resize: vertical;
+  border: 1px solid #454545;
+  border-radius: 4px;
+  background: #1e1e1e;
+}
+.markdown-editor-frame:focus-within {
+  border-color: #38bdf8;
+}
+.markdown-editor-host {
+  position: absolute;
+  inset: 0;
+}
+.markdown-content-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  margin-top: 7px;
+  color: #777;
+  font-size: 10px;
+}
+.markdown-format-error {
+  margin-top: 8px;
+  color: #ffb6b6;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

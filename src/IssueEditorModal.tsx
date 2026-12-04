@@ -1,3 +1,4 @@
+import MarkdownContentEditor from './MarkdownContentEditor';
 import IssueColumnResizer from './IssueColumnResizer';
 import DueDatePicker from './DueDatePicker';
 import PillToggle from './PillToggle';
@@ -144,17 +145,11 @@ export default function IssueEditorModal(props: Props) {
 
       <div className="issue-modal-body">
         <main className="issue-modal-main">
-          <label className="field">
-            内容
-            <textarea
-              rows={12}
-              value={draft.description}
-              maxLength={20000}
-              disabled={busy}
-              placeholder="背景、対応内容、完了条件など"
-              onChange={event => props.onChange({ description: event.target.value })}
-            />
-          </label>
+          <MarkdownContentEditor
+            value={draft.description}
+            disabled={busy}
+            onChange={value => props.onChange({ description: value })}
+          />
 
           <section className="issue-modal-comments" aria-labelledby="modal-comments-title">
             <h2 id="modal-comments-title" className="issue-modal-section-title">
