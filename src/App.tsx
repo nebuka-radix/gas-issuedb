@@ -1,3 +1,4 @@
+import SidebarResizer from './SidebarResizer';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -148,6 +149,7 @@ export default function App() {
             </div>
           </div>
         </aside>
+        <SidebarResizer />
 
         <main className="main-panel">
           <div className="tabbar">

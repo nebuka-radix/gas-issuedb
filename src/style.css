@@ -102,3 +102,43 @@ tbody tr:hover { background: #25252a; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* sidebar-resize:start */
+.sidebar {
+  width: var(--sidebar-width, 210px);
+  min-width: 160px;
+  max-width: 480px;
+  border-right: 0;
+}
+.sidebar-resizer {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 5px;
+  align-self: stretch;
+  cursor: col-resize;
+  background: #171717;
+  outline: none;
+  user-select: none;
+}
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.sidebar-resizer:hover::after,
+.sidebar-resizer:focus-visible::after,
+.sidebar-resizer.is-dragging::after {
+  background: #007acc;
+}
+.sidebar-resizer:focus-visible {
+  outline: 1px solid #38bdf8;
+  outline-offset: -1px;
+}
+@media (max-width: 680px) {
+  .sidebar-resizer {
+    display: none;
+  }
+}
+/* sidebar-resize:end */
